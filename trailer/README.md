@@ -1,64 +1,44 @@
-# The trailer
+# Hungry Totem trailer
 
-A film of about a minute, drawn by the game itself. Nothing in it is a recording of a screen: the game stands still, moves on by exactly one sixtieth of a second, is photographed, and moves on again. So the film looks the same however slow the computer is.
+[Watch the film](film/hungry-totem-trailer.mp4) · [Download the higher bitrate master](https://github.com/alexandros-lekkas/hungry-totem/releases/tag/trailer)
 
-- **Play** is the running game with a player's own camera. People move only by keys a player has.
-- **Story** shots are acted scenes in the same game, seen through a film camera with a lens and a shutter.
+Both copies are 1080p at 60 fps. The 20 shots last 88 seconds.
 
-| | |
-|---|---|
-| `order.mjs` | the order of the shots, with their seconds and words; also the storyboard |
-| `play.mjs` | the play shots |
-| `scenes/` | the story shots, one file each |
-| `tools/` | cameras, joining, checks |
-| `sound/` | the music, as a program, and the mix |
-| `poster/` | poster, title and the lettering of the film |
-| `film/` | the finished film, once it is finished: takes and order may still change |
-| `out/` | everything the tools make; not in the repository |
+## Make the film
 
-## Making it again
-
-You need Node 24, Python 3 with `numpy pillow scipy soundfile`, `ffmpeg`, ImageMagick, Google Chrome and a graphics card. Everything runs from the root of the repository. Later versions of the game may move people a little differently: the version the film was made with is the one in which its files last changed (`git log -1 -- trailer/film`).
+Use a full Git clone on Linux with Chrome, a Vulkan GPU, Node 24, Python 3.11+, FFmpeg with libx264, Bash, tar and patch. Allow tens of GB for pictures. From the repository root, with a Python virtual environment active, run
 
 ```sh
-npm ci && npm install --no-save playwright && npm run build
+npm ci
+npm install --no-save --package-lock=false playwright
+python3 -m pip install numpy scipy soundfile pillow
+cd trailer
+python3 cut.py check
+python3 shoot.py
+bash sound.sh
+bash encode.sh
 ```
 
-1. **Play.** `node trailer/tools/play.mjs <shot>` writes 60 pictures a second to `out/play60/<shot>/`. For each, `python3 trailer/tools/to24.py trailer/out/play60/<shot> trailer/out/frames/<shot>` makes the 24 of the film.
-2. **Story.** `node trailer/tools/story.mjs <shot> --mode final` writes to `out/frames/<shot>/`. Look at single pictures first: `--at 1.5,2 --size 0.5 --moments 6`.
-3. **Title.** `bash trailer/poster/title.sh` (Blender 5) writes `out/frames/title/`.
-4. **Order.** `node trailer/order.mjs` checks that every picture is there and writes `out/cut.json`; `--sheet` draws `storyboard.jpg`, `--list` only tells what comes when.
-5. **Sound.** See below.
-6. **Join.** `node trailer/tools/assemble.mjs trailer/out/cut.json trailer/out/frames trailer/out/film.mp4 trailer/out/sound/mix.wav`
-7. **Check.** `truth.py` (is every picture the right one), `dups.py` (does anything stand still), `joins.py` (a sheet of all cuts), all in `tools/`.
+The results are `out/master.mp4` and `out/trailer.mp4`. For one take use `python3 shoot.py DR`, then `python3 cut.py frames DR` to check every frame. The cut reads `order.json` in order. Each row gives the shot ID, game variant, first frame and duration at 24 fps, captions, kind and action. Caption fades use seconds. Sound cues in `marks.json` use the same 24 fps count as the edit.
 
-The pictures of one film take a few gigabytes and the first full-quality film about 150 MB, so they stay in `out/`. `film/` has the version for watching.
+The PNG lettering is ready to use. To carve it again, run `bash words/words.sh` with Blender 5 and ImageMagick 7. The end card combines letters from those pictures with a second view of the game on the monitor.
 
-## Sound
+## Which game is on screen?
 
-```sh
-node trailer/sound/fetch.mjs        # recordings of single notes, 1.7 GB
-node trailer/sound/effects.mjs      # the game's own sounds, from its code
-cd trailer/sound && python3 index.py && python3 tune.py   # how loud and how well tuned each recording is
-python3 score.py && python3 mix.py                       # out/sound/mix.wav
-```
+`prepare.py` extracts public commits into `out/` and applies the filming changes in `variants/`. The full hashes are in [versions.json](variants/versions.json). Some islands predate the later climbing builds.
 
-Both hang on `out/cut.json`, by shot and picture number, so another cut moves the sound with it. `score.py` is the music, played by `band.py` from `themes.py` and `phrases.py`. `mix.py` says which of the game's sounds comes when, `desk.py` is the desk. `marks.json` has the pictures where something happens, `levels.json` how loud the game is in each shot. `node trailer/order.mjs --sound` writes the cut without any picture, enough to work on the sound alone.
+| Shots | Nearest public source | Filming changes |
+| --- | --- | --- |
+| S6 | 0.39 + 33 commits, `5c17945ea` | Unchanged game, scripted boat and recorded poses |
+| Q2, Q4f, Q4p, Q5, Q7, Q8, Q9, Q10 | 0.40 + 18, `338c15d1d` | Trial terrain, movement, musket and arm poses. Q5 and Q8 adjust the battery grip, Q4p the propeller grip |
+| SW, Q3, DR, PL, Q6, TR, Q11 | 0.43.1 + 1, `114c5c81f` | Original island flyover, new arms from frame 345. Revised gait and grips in play, rope animation for TR and Q6 |
+| BD, T, END | 0.44 + 2, `f8332d37c` | New arms, custom title lighting and computer scene |
+| LG | 0.44 + 14, `03a3ace03` | Trial ledge movement, poses and rendering |
 
-## A new story shot
+Camera motion, lights and actions live in `shots/`. Bot decisions, eye movements, particle effects, lobby timing and GPU rendering can vary. A new render will differ from the finished film.
 
-A scene is a file with `{ sec, pre, map, look, looks, seed, role, setup }`; `pre` is time that runs before the shot. `setup` runs in the page. It places people (`t.put`), gives them something to do (`crew.cast`), directs bodies and faces (`act.play`, explained at the top of `tools/act.mjs`) and sets the camera, `window.cam = (s, tall) => ({ from, to, fov, focus, blur })`: `focus` is metres or a point, `blur` how far a point on the horizon spreads: 0.01 for a wide view, 0.03 for people, 0.06 for a face.
+## Sound and credits
 
-The game's own lamps, moon and mist light the scene. `tools/light.mjs` adds a small warm lamp for each face, and gives shots 4 and 7 a finer stone head (`tools/head.js`). One picture is the sum of 24 the game draws, each a little later and from another place in the lens (`tools/adder.mjs`), which is where blur and focus come from.
+The original score in `sound/score.py` uses individual notes from Versilian Studios’ [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) and [Versilian Community Sample Library](https://github.com/sgossner/VCSL), both [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The fetch script checks all 344 recordings against `sound/samples.txt`. The effects and wordless character sounds come from the game at `114c5c81f` and synthesis in the mix. There is no recorded dialogue.
 
-## Words, title and poster
-
-The words are cut into stone in Blender 5 and only their fire is used. `poster/words.sh` makes them all from `poster/words.txt`; the results are in `poster/words/`. The title breaks out of the same stone: `poster/title.sh`. `BLENDER=` names the program if it is not on the path. `poster/poster.py` puts the posters together from `wide.png`, `tall.png` and `title.png`.
-
-## Credits
-
-- **Music**: written as a program for this film. The instruments are recorded notes from [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) and the [Versilian Community Sample Library](https://github.com/sgossner/VCSL), both by Versilian Studios and in the public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)).
-- **Sounds**: the game's own, made in code.
-- **Pictures, lettering, poster**: made with the game's own models.
-
-Like the rest of the game, [MIT](../LICENSE).
+The game, film code and original artwork are [MIT licensed](../LICENSE).

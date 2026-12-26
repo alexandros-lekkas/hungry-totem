@@ -3,7 +3,7 @@ o=Orch(seconds); o.note(patch,midi,at,long,vel,...); o.hit(patch,like,at,vel); o
 import json,os,re,numpy as np,soundfile as sf
 from functools import lru_cache
 from scipy import signal,ndimage
-R=48000; HERE=os.path.dirname(os.path.abspath(__file__))+'/../out/sound'
+R=48000; HERE=os.path.dirname(os.path.abspath(__file__))
 IDX=json.load(open(HERE+'/index.json'))
 OCT={'fid':0,'harp':0}
 CENTS=json.load(open(HERE+'/cents.json')) if os.path.exists(HERE+'/cents.json') else {}
@@ -23,7 +23,7 @@ rank=lambda v: ORDER.get(v, int(re.sub(r'\D','',v) or 1))
 db=lambda x:10**(x/20)
 @lru_cache(maxsize=700)
 def load(f):
-    x,r=sf.read(HERE+'/'+f,always_2d=True,dtype='float32'); 
+    x,r=sf.read(HERE+'/'+f,always_2d=True,dtype='float32');
     if x.shape[1]==1: x=np.repeat(x,2,1)
     return x[:,:2],r
 # Where they sit: side -1..1, how deep in the hall 0..1, how wide the section is.
@@ -38,14 +38,14 @@ class Orch:
         return s.b[k],side,deep,wide
     def put(s,x,at,fam,patch,gain,side=None):
         b,sd,deep,wide=s.bus(fam,patch,at=at); sd=sd if side is None else side
-        i=int(at*R); 
+        i=int(at*R);
         if i<0: x=x[-i:]; i=0
         x=x[:max(0,s.n-i)]
         if not len(x): return
         m=x.mean(1); d=(x[:,0]-x[:,1])*.5*wide*.42; a=(sd+1)*np.pi/4; l,r=np.cos(a)*1.414,np.sin(a)*1.414
         # The far ear hears it a little later: that, more than loudness, is where a player sits.
         dl=int(abs(sd)*.0005*R); L=m*l+d; Q=m*r-d
-        if dl: 
+        if dl:
             if sd>0: L=np.concatenate((np.zeros(dl),L[:-dl]))
             else: Q=np.concatenate((np.zeros(dl),Q[:-dl]))
         b[i:i+len(L),0]+=L*gain; b[i:i+len(Q),1]+=Q*gain
@@ -145,7 +145,7 @@ def hallir(kind,deep):
                 if t<=0 or t>.1: continue
                 a=.72**(abs(ix)+abs(iy)+abs(iz))*d0/d; pan=np.clip(v[0]/d,-1,1); k=int(t*R)
                 sg0=g.choice([-1,1],p=(.25,.75))
-                for c,sg in((0,-1),(1,1)): 
+                for c,sg in((0,-1),(1,1)):
                     j=k+int(max(0,-sg*pan)*.0006*R); w=min(24,n-j)
                     if j+24<n: ir[j:j+24,c]+=a*np.sqrt(.5+.5*sg*pan)*np.hanning(24)/6*sg0
     early=ir.copy(); t=np.arange(n)/R; tail=np.zeros((n,2)); e=[40]+[int((a*b)**.5) for a,b in zip(list(T)[:-1],list(T)[1:])]+[16000]
@@ -176,6 +176,6 @@ def kw(y):
     a=signal.sosfilt([[1.53512485958697,-2.69169618940638,1.19839281085285,1,-1.69065929318241,.73248077421585]],y,axis=0); return signal.sosfilt([[1,-2,1,1,-1.99004745483398,.99007225036621]],a,axis=0)
 def measure(y):
     p=(kw(y)**2).sum(1); c=np.concatenate(([0],np.cumsum(p))); w=int(.4*R); h=int(.1*R); i=np.arange(0,len(p)-w,h); M=-.691+10*np.log10((c[i+w]-c[i])/w+1e-12)
-    a=M[M>-70]; 
+    a=M[M>-70];
     if not len(a): return -70,M
     th=-.691+10*np.log10(np.mean(10**((a+.691)/10)))-10; b=a[a>th]; return -.691+10*np.log10(np.mean(10**((b+.691)/10))),M

@@ -8,6 +8,8 @@
 
 Free, for up to eight people, on a computer or a phone. Nothing to install.
 
+<a href="trailer/film/hungry-totem-trailer.mp4"><img src=".github/media/trailer.jpg" alt="Watch the Hungry Totem trailer" width="640"></a>
+
 </div>
 
 <table>

@@ -1,8 +1,0 @@
-night|5|Earlier|that night.
-boat|6|One boat.|
-killer|3|One of you|is the killer.
-sale|4|One of you|is for *sale.*
-friends|7|With friends.|
-browser|8|In your|browser.
-free|9|Free.|
-url|10|hungry-totem.aflekkas.com|

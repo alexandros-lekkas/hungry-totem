@@ -1,0 +1,7 @@
+island|21|A new island|every night.
+escape|22|Escape.|
+parts|23|Find the parts.|
+caught|24|Don't get|caught.
+trust|25|Trust no one.|
+browser|8|In your|browser.
+url|10|hungry-totem.aflekkas.com|

@@ -1,0 +1,13 @@
+--- a/src/render/person.ts
++++ b/src/render/person.ts
+@@ -64,8 +64,8 @@
+   // The right hand round its handle.
+   'fuel can': { at: [0.24, 0.45, 0], out: [0.95, -0.4, 0], low: 0.14, right: [-0.1, 0.79, 0] },
+   battery: { at: [0.261, 0.14, -0.03], out: [1, 0, 0], low: 0.13 },
+-  // Behind its two lower blades.
+-  propeller: { at: [0.25, 0.25, -0.07], out: [0, 0, -0.68], low: 0.14 },
++  // By the upper edges of its two lower blades, so that the elbows bend.
++  propeller: { at: [0.25, 0.385, -0.035], out: [0.4, 0.65, -0.22], low: 0.03, ahead: -0.09 },
+   // Under the plate.
+   cake: { at: [0.24, 0, -0.03], out: [0, -0.45, 0], low: 0.31, ahead: 0.11 },
+   // By its back edges, held off the knees.

@@ -1,0 +1,1026 @@
+--- a/src/audio/mixer.ts
++++ b/src/audio/mixer.ts
+@@ -339,6 +339,8 @@
+   }
+ 
+   play(name: string, o: Options = {}): Playing | undefined {
++    const heardNow = (globalThis as unknown as { heard?: unknown[] }).heard;
++    heardNow?.push({ t: performance.now(), name, gain: o.gain ?? 1, rate: o.rate ?? 1, wait: o.wait ?? 0, bus: o.bus, loop: o.loop ?? BANK[name]?.loop, near: o.near ?? BANK[name]?.near, far: o.far ?? BANK[name]?.far, hold: o.hold, dull: o.dull, take: o.take, at: o.at && { x: o.at.x, y: o.at.y, z: o.at.z } });
+     const takes = this.buffers.get(name)?.filter(Boolean);
+     if (!takes?.length) return undefined;
+     let k = o.take ?? Math.floor(Math.random() * takes.length);
+--- a/src/hud.ts
++++ b/src/hud.ts
+@@ -910,7 +910,7 @@
+           const i = world.items[id];
+           if (time - when < SHOWN && dist(i, p) < NEAR && reach(p, i) > REACH) list.push({ id: `part${id}`, x: i.x, y: i.y + 1.5, z: i.z, kind: 'part', html: pic(i.kind) });
+         }
+-      } else for (const q of this.pings.toReversed()) if ((q.why !== 'boat' || world.sailing <= 0) && (q.why !== 'reveal' || q === this.pings.findLast((o) => o.why === 'reveal'))) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: pic(CALLS[q.why]) + (q.n === this.firstEye ? `<em>${icon('totem')}</em>` : '') });
++      } else for (const q of this.pings.toReversed()) if ((q.why !== 'boat' || world.sailing <= 0) && (q.why !== 'reveal' || q === this.pings.findLast((o) => o.why === 'reveal'))) list.push({ id: `noise${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 2, z: q.z, kind: 'noise', html: act(CALLS[q.why])! + (q.n === this.firstEye ? `<em>${icon('totem')}</em>` : '') });
+     }
+     // Over the locked house the map's own sign, for both sides alike, and only where one looks at it.
+     if (world.vaults && world.phase === 'play' && this.see && p.status === 'up') for (const [i, l] of lockSigns(world).entries()) {
+--- a/src/render/buildings.ts
++++ b/src/render/buildings.ts
+@@ -747,7 +747,7 @@
+ function* flatRoof(c: Clay, hx: number, hz: number, y: number, teal: string, white: string): Generator<void, void> {
+   for (const s of [-1, 1]) {
+     // The edge of the roof has come apart, and one corner is gone.
+-    const run = (long: number, put: (at: number, l: number) => void) => { for (let q = -long / 2; q < long / 2 - 0.3;) { const l = Math.min(long / 2 - q, c.rand(1.7, 3.6)); if (!c.chance(0.12)) put(q + l / 2, l - 0.04); q += l; } };
++    const run = (long: number, put: (at: number, l: number) => void) => { for (let q = -long / 2; q < long / 2 - 0.3;) { const l = Math.min(long / 2 - q, c.rand(1.7, 3.6)); c.chance(0.12); put(q + l / 2, l - 0.04); q += l; } };
+     run(hx * 2 + 0.12, (q, l) => { if (s > 0 && q > hx - 1.9) return; c.box([q, y + 0.2 + c.rand(-0.05, 0.03), s * (hz - 0.14)], [l, 0.5, 0.36], { color: teal, pattern: PLASTER, bevel: 0.11, rough: 0.012, turn: [c.rand(-0.08, 0.08), 0, c.rand(-0.022, 0.022)] }); });
+     run(hz * 2 - 0.4, (q, l) => { if ((s > 0 && q > hz - 1.8) || (s < 0 && Math.abs(q - 3.7) < 1.1 + l / 2)) return; c.box([s * (hx - 0.14), y + 0.2 + c.rand(-0.05, 0.03), q], [0.36, 0.5, l], { color: teal, pattern: PLASTER, bevel: 0.11, rough: 0.012, turn: [c.rand(-0.022, 0.022), 0, c.rand(-0.08, 0.08)] }); });
+   }
+--- a/src/render/effects.ts
++++ b/src/render/effects.ts
+@@ -755,8 +755,6 @@
+   }
+ 
+   private mine = 0;
+-  /** Where each heart is in its beat. */
+-  private beats: number[] = [];
+   /** Whoever looks, for what falls from the ceiling. */
+   private under?: Player;
+   /** Whoever was struck last while you are dead, and when: view.ts lights them for a moment. */
+@@ -764,7 +762,7 @@
+   /** A heart that beats over somebody who needs help, faster as time runs out. Small close by, and gone for whoever helps: they have the ring. */
+   private downed(p: Player, world: World, own: boolean): void {
+     const pace = 0.75 + (1 - Math.min(1, p.bleed / 40)) * 1.1;
+-    const beat = (this.beats[p.id] = ((this.beats[p.id] ?? 0) + this.dt * pace) % 1);
++    const beat = (this.dots.now * pace) % 1;
+     const thump = Math.max(0, Math.sin(beat * 9)) * Math.exp(-beat * 5);
+     const helper = world.players.find((q) => q !== p && q.status === 'up' && q.role !== 'killer' && q.hold > 0 && dist(p, q) < REACH + 0.4);
+     const close = Math.min(1, Math.max(0.3, this.away(p.x, p.z) / 6));
+--- a/src/render/gunpose.ts
++++ b/src/render/gunpose.ts
+@@ -67,17 +67,16 @@
+     w[C.er] = 1.3;
+     return 'gun-ram';
+   }
+-  // Across the chest in both hands, clear of faces, hats, hoods and bags. Lower where they stand.
+-  const low = run > 0.55 ? 0 : 0.05;
+-  m.hand(1, -0.23, n - 0.44 - low + bob, 0.27);
+-  m.hand(0, 0.09, n - 0.24 - low * 1.6 + bob, 0.34);
+-  w[C.er] = 0.7;
+-  w[C.el] = 0.4;
+   if (run > 0.55) {
+-    w[C.cw] *= 0.45;
++    m.hand(1, -0.19, n - 0.33 + bob, 0.27);
++    w[C.er] = 0.9;
+     return 'gun-run';
+   }
+-
++  // Low at the hip, the barrel up past the right shoulder, where others see it from behind too.
++  m.hand(1, -0.38, n - 0.5 + bob, 0.08);
++  m.hand(0, -0.38, n - 0.16 + bob, 0.27);
++  w[C.er] = 1.1;
++  w[C.el] = 1;
+   return 'gun-ready';
+ }
+ 
+--- a/src/render/motion.ts
++++ b/src/render/motion.ts
+@@ -66,6 +66,11 @@
+     return this.x;
+   }
+ }
++
++/** A lantern from its ring to its foot, and a little air. */
++const LANTERN = 0.61;
++/** How far the arms hang off the body, in radians, where it is not the usual. */
++const OFF: Record<string, number> = { 1: 0.15, 2: 0.24, 3: 0.17 };
+ 
+ /** What someone feels, worked out from the whole match. */
+ export interface Mood {
+@@ -227,13 +232,13 @@
+ const W = { v: 0, stride: 1, duty: 2, lift: 3, crouch: 4, lean: 5, arm: 6, rest: 7, elbow: 8, hips: 9, chest: 10, hunch: 11 } as const;
+ const WAYS: Record<string, Row12[]> = {
+   people: [
+-    [0, 0.55, 0.64, 0.04, 0.012, 0, 0.08, 0.02, 0.24, 0.04, 0.07, 0.03],
+-    [1.2, 0.85, 0.6, 0.05, 0.018, 0.01, 0.22, 0.02, 0.3, 0.06, 0.13, 0.03],
+-    [2.4, 1.28, 0.4, 0.08, 0.03, 0.04, 0.28, -0.14, 0.55, 0.07, 0.15, 0.035],
++    [0, 0.55, 0.64, 0.04, 0.012, 0, 0.08, 0.0, 0.16, 0.04, 0.07, 0.03],
++    [1.2, 0.85, 0.6, 0.05, 0.018, 0.01, 0.34, 0.0, 0.2, 0.06, 0.13, 0.03],
++    [2.4, 1.28, 0.4, 0.08, 0.03, 0.04, 0.42, -0.04, 0.18, 0.07, 0.15, 0.035],
+     // A brisk walk: these legs are too short for one without air between the steps, so the body above them stays upright.
+-    [4.4, 2.3, 0.18, 0.11, 0.008, 0.065, 0.32, -0.16, 0.5, 0.1, 0.19, 0.035],
++    [4.4, 2.3, 0.18, 0.11, 0.008, 0.065, 0.46, -0.07, 0.2, 0.1, 0.19, 0.035],
+     // Flat out: longer, folded knees, elbows up.
+-    [7, 2.75, 0.175, 0.28, 0.045, 0.33, 0.56, -0.48, 1.35, 0.11, 0.26, 0.06],
++    [7, 2.75, 0.175, 0.28, 0.045, 0.33, 0.76, -0.62, 1.62, 0.11, 0.26, 0.06],
+   ],
+   // Slow, heavy, upright. Boots stay low.
+   fisherman: [
+@@ -414,12 +419,8 @@
+   get busy(): string { return this.arms; }
+   /** Both hands are on the weapon. */
+   twoHanded = false;
+-  /** Half the width of what is carried, where the hands are. */
++  /** Half the width of what is carried. */
+   girth = 0.16;
+-  /** How much lower and further ahead than usual the hands hold it. `turn`: the left one that much further, the right one less. `reach`: the right one has its own place, `right`, seen from the body. */
+-  readonly holds = { low: 0, ahead: 0, turn: 0, reach: false, right: new THREE.Vector3() };
+-  /** A crate, keg, log or ball in both hands: the place for each hand, seen from the body in its own metres. */
+-  readonly lifts = { on: false, to: [new THREE.Vector3(), new THREE.Vector3()] };
+   /** How far the belly comes out to the front. */
+   belly = 0;
+   /** From the ankle to the tip of the shoe. */
+@@ -519,6 +520,8 @@
+     for (let n = 0; n < 12; n++) this.way[n] = lerp(list[i][n], list[i + 1][n], t);
+     // Longer legs, longer steps.
+     this.way[W.stride] *= clamp((this.leg / (this.killer ? 0.37 : 0.41)) ** (this.killer ? 0.6 : 0.9), this.killer ? 0.85 : 0.74, 1.2);
++    // Nobody keeps in step with anybody.
++    if (!this.killer) this.way[W.stride] *= 0.95 + 0.034 * (this.key.charCodeAt(0) & 3);
+   }
+   static ground: (x: number, z: number, y: number, stairs?: number) => number = (_x, _z, y) => y;
+   /** From 0 to 1: they walk on stairs. */
+@@ -536,6 +539,10 @@
+     this.acting = new Acting(f, key, this.killer);
+     this.g = GAITS[key] ?? PEOPLE;
+     this.seed = hash(key.length * 7 + key.charCodeAt(0));
++    this.own = [0, 1].map((s) => {
++      const luck = (n: number) => hash(this.seed * 61 + s * 7.7 + n * 3.1) - 0.5;
++      return { bend: 0.14 * luck(1), open: 0.12 * luck(2), out: OFF[key] ?? 0.13, wide: 1 + 0.3 * luck(3), late: 0.3 * luck(4), at: 40 * luck(5) };
++    });
+     this.feet = [0, 1].map(() => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, up: 0, over: 0, aside: 0, down: true, u: 1, ax: 0, az: 0, bx: 0, bz: 0, tx: 0, tz: 0, step: 0, long: 0.2, hill: 0, tilt: 0, flat: 0 }));
+     this.rag = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }));
+   }
+@@ -774,6 +781,8 @@
+     else if (mode === 'ground' && (this.arms === 'kneel' || this.arms === 'dazed') && p.stun <= (this.killer ? 0.2 : 0.17)) this.landFeet(root, p, this.arms);
+ 
+     this.stand();
++    this.seated = false;
++    Object.assign(this.lampArm, { open: 0.1, bend: 0.2, out: 0.25 });
+     // The sea lies at 0. With the feet on the bottom they push the water before them; from swimming they rise slowly.
+     this.wade += ((mode === 'ground' ? clamp((-p.y / size - 0.12) / 0.6, 0, 1) : 0) - this.wade) * ease(8, dt);
+     this.swam = mode === 'swim' ? this.swam + dt : 0;
+@@ -797,6 +806,10 @@
+       this.bent += (this.way[W.elbow] - this.bent) * ease(this.way[W.elbow] > this.bent ? 16 : 3.4, dt);
+       const sit = this.brake.step(clamp(-pushA * (this.killer ? 0.024 : 0.02), 0, this.killer && !this.clown ? 0.08 : 0.072), dt);
+       // The hips drop and the chest goes back over them.
++      if (!this.killer) {
++        this.sway[0].step(clamp(-pushA * 0.075, -0.32, 0.32), dt);
++        this.sway[1].step(clamp(-pushS * 0.03 - this.spinning * 0.007, -0.12, 0.12), dt);
++      }
+       this.walk(p, lean - sit * (this.killer && !this.clown ? 0.6 : 2.6), roll, dip + sit + min(0.03, abs(pushS) * 0.011) + (this.killer ? 0.055 : 0.1) * this.swerve, time, ahead, side);
+       want[C.hp] += 0.14 * this.swerve * run;
+       if (this.killer) {
+@@ -849,7 +862,7 @@
+     else if (mode === 'crawl') this.crawl(p, dt, speed, time, mood.world ? mood.tend : mood.look, mood.world);
+     else if (mode === 'ghost') this.ghost(ahead, side, time);
+     else if (mode === 'sit' || mode === 'dance') this.lamp(p, 0, 0);
+-    else if (mode === 'bench') this.perch(mood.bench! / size);
++    else if (mode === 'bench') this.perch(p, mood.bench! / size, time);
+     else this.flop(p, root, dt, was !== 'loose', time);
+ 
+     // --- The head ---
+@@ -1111,7 +1124,8 @@
+     if (this.clown) w[C.nr] += 0.13 * sin(time * 0.4);
+ 
+     const fast = step(3.2, 4.2, this.pace);
+-    for (const s of [0, 1]) {
++    if (!this.killer) this.hangArms(p, a, m * forwards, soar, dip, pant, breath, time);
++    else for (const s of [0, 1]) {
+       const k = s ? -1 : 1;
+       // An arm swings with the other leg, a little late, and the forearm later still.
+       const swing = (lag: number) => -cos(a - lag) * k * m * forwards;
+@@ -1172,14 +1186,46 @@
+     }
+   }
+ 
++  /**
++   * The arms of a friend hang from the shoulders by their own weight: straight down in the world, however the chest leans, a little
++   * behind whatever the body does. Walking they swing against the legs, running the elbows fold and go back. No two people the same.
++   */
++  private hangArms(p: Player, a: number, m: number, soar: number, dip: number, pant: number, breath: number, time: number): void {
++    const { want: w, way, own } = this;
++    const [ahead, over] = [w[C.hp] + w[C.cp], w[C.hr] + w[C.cr]];
++    const upright = 1 - 0.85 * soar;
++    for (const s of [0, 1]) {
++      const k = s ? -1 : 1;
++      const mine = own[s];
++      const lamp = s === 1 && p.lantern;
++      // An arm swings with the other leg, a little late, and the forearm later still. The lantern holds its arm back.
++      const swing = (lag: number) => -cos(a - lag - mine.late) * k * m * mine.wide * (lamp ? 0.3 : 1);
++      const idle = (1 - min(1, abs(m))) * (0.02 * sin(time * 0.9 + mine.at) + 0.012 * breath);
++      const open = (lamp ? 0.1 * abs(m) : way[W.rest]) + mine.open + swing(0.35) * way[W.arm] + this.sway[0].x + idle + 0.8 * ahead * upright + pant * 0.6;
++      const bend = (this.bent + mine.bend) * (lamp ? 0.45 : 1) + (0.05 + way[W.elbow] * 0.16) * swing(0.8) + 0.4 * max(0, this.sway[0].x) + dip * 0.6;
++      const out = mine.out + (lamp ? 0.08 + 0.1 * min(1, abs(m)) + 0.06 * soar : 0) + 0.05 * soar + dip * 0.5 - k * (0.8 * over * upright - this.sway[1].x);
++      this.dangle(s, open, max(0.06, bend), max(0.02, out), 0.06);
++      if (lamp) Object.assign(this.lampArm, { open, bend: max(0.06, bend), out: max(0.1, out) });
++      w[s ? C.er : C.el] = 0.12 + 0.1 * soar;
++    }
++  }
++  /** How the arm with the lantern hangs now. */
++  private lampArm = { open: 0.1, bend: 0.2, out: 0.25 };
++  /** On a bench: the hands have their places. */
++  private seated = false;
++  /** Both arms on their way behind the body: ahead, and to the side. */
++  private sway = [new Spring(0, 7, 0.32), new Spring(0, 7.5, 0.32)];
++  /** How each arm of this person hangs: bent, ahead, off the body, how wide it swings and how late. */
++  private own: { bend: number; open: number; out: number; wide: number; late: number; at: number }[];
++
+   /** A hanging arm: how far it swings ahead, how much the elbow bends, how far it stands off the body. */
+-  private dangle(s: number, open: number, bend: number, out: number): void {
++  private dangle(s: number, open: number, bend: number, out: number, across = 0.2): void {
+     const { f } = this;
+     const k = s ? -1 : 1;
+     const upper = hypot(f.elbow[0] - f.shoulder[0], f.elbow[1] - f.shoulder[1], f.elbow[2] - f.shoulder[2]);
+     const fore = hypot(f.hand[0] - f.elbow[0], f.hand[1] - f.elbow[1], f.hand[2] - f.elbow[2]);
+     const [ex, ey, ez] = [f.shoulder[0] + sin(out) * upper, f.shoulder[1] - cos(out) * cos(open) * upper, f.shoulder[2] + cos(out) * sin(open) * upper];
+-    const inward = out * 0.55 - bend * 0.2;
++    const inward = out * 0.55 - bend * across;
+     this.hand(s, k * (ex + sin(inward) * fore), ey - cos(inward) * cos(open + bend) * fore, ez + cos(inward) * sin(open + bend) * fore);
+   }
+ 
+@@ -1652,10 +1698,11 @@
+     w[h + 2] = V1.z;
+   }
+ 
+-  /** On a bench, hands on the knees. `high` is the top of the bench over the floor. */
+-  private perch(high: number): void {
++  /** On a bench, hands on the thighs or beside them, everybody in their own way. `high` is the top of the bench over the floor. */
++  private perch(p: Player, high: number, time: number): void {
+     const { want: w, f, leg } = this;
+     const hip = high + 0.14;
++    this.seated = true;
+     w[C.hy] = hip + f.waist - 0.06 - f.hip[1];
+     w[C.hz] = -0.03;
+     w[C.cp] += 0.12;
+@@ -1667,7 +1714,19 @@
+       w[a + 2] = leg * 0.6;
+       w[s ? C.gp : C.fp] = 0.1;
+       w[s ? C.gw : C.fw] = k * 0.2;
+-      this.handTo(s, k * (f.hip[0] + 0.05), hip + 0.1, leg * 0.48);
++      if (this.killer) { this.handTo(s, k * (f.hip[0] + 0.05), hip + 0.1, leg * 0.48); continue; }
++      // Each hand lies on its thigh, nearer to the knee or to the belly, the arm loose.
++      const kind = hash(this.seed * 23 + p.id * 1.7 + s * 5.3);
++      const [thigh, shin] = [hypot(f.knee[1] - f.hip[1], f.knee[0] - f.hip[0]), hypot(f.ankle[1] - f.knee[1], f.ankle[0] - f.knee[0])];
++      const [dy, dz] = [w[a + 1] - hip, w[a + 2] - w[C.hz]];
++      const far = min(hypot(dy, dz), (thigh + shin) * 0.998);
++      const at = (thigh * thigh - shin * shin + far * far) / (2 * far);
++      const off = Math.sqrt(max(0, thigh * thigh - at * at));
++      const [ky, kz] = [(dy * at + dz * off) / far, (dz * at - dy * off) / far];
++      const u = 0.55 + 0.4 * kind + 0.02 * sin(time * 0.7 + kind * 30);
++      if (s && p.lantern) this.handTo(s, -(f.hip[0] + 0.2), hip + 0.3, leg * 0.5);
++      else this.handTo(s, k * lerp(f.hip[0], f.ankle[0] + 0.04, u), hip + ky * u + (kz / thigh) * 0.115, w[C.hz] + kz * u - (ky / thigh) * 0.115);
++      w[s ? C.er : C.el] = 0.22;
+     }
+   }
+ 
+@@ -1716,8 +1775,7 @@
+     const { want: w, f } = this;
+     const wild = exp(-since * 0.9);
+     const tug = this.killer ? 0 : max(0, sin(time * 6.5)) * (p.stun > 0 ? 1 : 0) * (1 - wild);
+-    // From when they were caught: the speed changes, and over the time of a whole match that would be a buzz.
+-    const kick = sin(since * (4 + 6 * wild));
++    const kick = sin(time * (4 + 6 * wild));
+     w[C.hy] += 0.03 - 0.05 * tug;
+     w[C.hp] = 0.12 + 0.35 * tug;
+     w[C.hr] = 0.1 * kick * wild - 0.07;
+@@ -1736,7 +1794,7 @@
+     const high = f.shoulder[1];
+     for (const s of [0, 1]) {
+       const k = s ? -1 : 1;
+-      const flail = sin(since * (3 + 9 * wild) + s * 2.4) * (0.06 + 0.16 * wild);
++      const flail = sin(time * (3 + 9 * wild) + s * 2.4) * (0.06 + 0.16 * wild);
+       this.handTo(s, k * (0.24 + 0.12 * wild) + flail, high + 0.34 - 0.3 * tug, 0.1 + 0.18 * tug + flail);
+       w[s ? C.er : C.el] = 0.8;
+     }
+@@ -2172,13 +2230,12 @@
+       // The elbow leads the arm out of the water.
+       w[s ? C.er : C.el] = 0.9 + 0.5 * max(0, -sin(b)) * go;
+     }
+-    if (p.carry >= 0) {
++    if (p.carry >= 0 && !this.gun) {
+       // What they carry floats ahead of them between both hands. The legs do the work, and the face stays out of the water.
+       for (const i of [C.hr, C.cw, C.nr, C.nw]) w[i] *= 0.2;
+       w[C.np] -= 0.3 * go;
+       for (const s of [0, 1]) {
+-        // A musket lies across, out of the way of the arms.
+-        this.hand(s, this.gun ? (s ? -0.2 : 0.25) : (s ? -1 : 1) * (this.girth + 0.015), lerp(f.neck - 0.1, f.neck + 0.2, go) + (this.gun && !s ? 0.06 : 0), lerp(0.36, 0.1, go));
++        this.hand(s, (s ? -1 : 1) * (this.girth + 0.015), lerp(f.neck - 0.1, f.neck + 0.2, go), lerp(0.36, 0.1, go));
+         w[s ? C.er : C.el] = 1;
+       }
+     }
+@@ -2728,27 +2785,18 @@
+     }
+     if (p.grip >= 0) {
+       const strain = sin(time * 5 + p.id) * 0.008;
+-      const { lifts } = this;
++      for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * (0.27 + strain), n - 0.2 + beatUp * 0.012, 0.5);
++      w[C.hp] += -0.07 + 0.2 * run;
++      w[C.cp] += 0.06;
+       w[C.hy] -= 0.03;
+-      if (lifts.on && p.grip < PERSON) {
+-        // Leaning back from the weight, the hands wherever the thing is.
+-        w[C.hp] -= 0.1 + 0.08 * run;
+-        w[C.cp] -= 0.02 + 0.1 * run;
+-        for (const s of [0, 1]) this.handTo(s, lifts.to[s].x, lifts.to[s].y, lifts.to[s].z);
+-      } else {
+-        w[C.hp] += -0.07 + 0.2 * run;
+-        w[C.cp] += 0.06;
+-        for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * (0.27 + strain), n - 0.2 + beatUp * 0.012, 0.5);
+-      }
+-      w[C.el] = w[C.er] = lifts.on && p.grip < PERSON ? 0.5 : 0.9;
++      w[C.el] = w[C.er] = 0.9;
+       return 'grip';
+     }
+     if (p.carry >= 0 && this.gun && !this.killer) return gunArms(this, p, n, run, time, beatUp * 0.014 + this.breath(time) * 0.004);
+     if (p.carry >= 0) {
+       const talk = mood.act === 'talk' ? 1 : 0;
+       const nod = talk * max(0, sin(time * 3.1)) * 0.12;
+-      for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * (this.girth + 0.015) + lead * 0.015, n - 0.29 - this.holds.low + 0.09 * talk + beatUp * 0.03 + this.breath(time) * 0.006, 0.345 + this.holds.ahead + (s ? -1 : 1) * this.holds.turn + 0.02 * talk);
+-      if (this.holds.reach) this.handTo(1, this.holds.right.x, this.holds.right.y, this.holds.right.z);
++      for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * (this.girth + 0.015) + lead * 0.015, n - 0.29 + 0.09 * talk + beatUp * 0.03 + this.breath(time) * 0.006, 0.345 + 0.02 * talk);
+       // Down to it with the knees, then up with it.
+       this.labour.jerk(this);
+       const stoop = this.labour.loose < 1 ? 0 : step(0, 0.13, this.got) * (1 - step(0.16, 0.55, this.got)) * (flying ? 0 : 1 - 0.6 * run);
+@@ -2767,8 +2815,7 @@
+       w[C.hy] -= 0.02;
+       w[C.np] += talk * 0.3 + nod;
+       w[C.nr] += talk * 0.13 * sin(time * 1.1);
+-      // Elbows down at the sides, not out like wings.
+-      w[C.el] = w[C.er] = 0.4;
++      w[C.el] = w[C.er] = 1;
+       return 'carry';
+     }
+     if (this.toss < 0.55) {
+@@ -2995,11 +3042,13 @@
+     if (!calm || (this.arms === 'scared' && fear > 0.2)) {
+       // Hardly more than breath: from behind, a body that rattles looks like a fault.
+       const shake = sin(time * 11 + p.id) * 0.003;
+-      const near = (1 - going * 0.75) * step(0.15, 0.6, fear);
++      // A little afraid the arms still hang. Only when it is close does a hand come up.
++      const near = (1 - going * 0.75) * step(0.55, 0.95, fear);
+       const h = C.lx;
+-      w[h] = lerp(w[h], 0.07, near);
+-      w[h + 1] = lerp(w[h + 1], n - 0.11 + shake, near);
+-      w[h + 2] = lerp(w[h + 2], 0.23, near);
++      // Half up before the belly, ready to ward something off, never laid on the chest.
++      w[h] = lerp(w[h], f.shoulder[0] - 0.02, near * 0.8);
++      w[h + 1] = lerp(w[h + 1], n - 0.44 + shake, near * 0.8);
++      w[h + 2] = lerp(w[h + 2], 0.24, near * 0.8);
+       // The weapon goes up: knees give, head between the shoulders, an arm over it.
+       this.cower += ((mood.duck ? 1 : 0) - this.cower) * ease(mood.duck ? 16 : 6, dt);
+       const low = this.cower;
+@@ -3015,11 +3064,11 @@
+         w[C.lz] = lerp(w[C.lz], 0.24, low);
+         w[C.el] = lerp(w[C.el], 1.3, low);
+       }
+-      if (p.lantern) this.lamp(p, lead, beatUp, 0.06 * near + shake);
++      if (p.lantern) this.lamp(p, lead, beatUp, 0.1 * near + shake);
+       else {
+-        w[C.rx] = lerp(w[C.rx], -0.09, near);
+-        w[C.ry] = lerp(w[C.ry], n - 0.17 + shake, near);
+-        w[C.rz] = lerp(w[C.rz], 0.25, near);
++        w[C.rx] = lerp(w[C.rx], -f.shoulder[0] - 0.01, near * 0.5);
++        w[C.ry] = lerp(w[C.ry], n - 0.5 + shake, near * 0.5);
++        w[C.rz] = lerp(w[C.rz], 0.16, near * 0.5);
+       }
+       return 'scared';
+     }
+@@ -3034,12 +3083,6 @@
+     const lift = first || flying || mood.posed ? 0 : this.habit(p, time, dt);
+     if (p.lantern && !first) {
+       this.lamp(p, lead, beatUp, lift);
+-      // Waiting, the arm gets tired and sinks, and sways a little.
+-      const slack = clamp(1 - abs(lift) * 9, 0, 1) * step(0.8, 1.6, this.eased);
+-      w[C.ry] -= 0.1 * slack;
+-      w[C.rz] -= (0.09 - 0.02 * sin(time * 0.9 + p.id)) * slack;
+-      w[C.rx] += 0.015 * sin(time * 1.3 + p.id * 2) * slack;
+-      w[C.er] = lerp(w[C.er], 0.6, slack);
+       return flying ? 'lampAir' : 'lamp';
+     }
+     return '';
+@@ -3167,9 +3210,9 @@
+     return what;
+   }
+ 
+-  /** What people do while they wait: look round, look at their feet, a hand on the hip, a deep breath, rock on their heels. Returns how far the lantern is lifted. */
++  /** What people do while they wait: look round, look at their feet, stand on one leg, a deep breath, rock on their heels. Returns how far the lantern is lifted. */
+   private habit(p: Player, time: number, dt: number): number {
+-    const { want: w, f } = this;
++    const { want: w } = this;
+     this.eased = clamp(this.eased + (this.going < 0.05 && p.hold <= 0 ? dt : -dt * 5), 0, 1.6);
+     this.glance = 0;
+     const calm = step(0.8, 1.6, this.eased);
+@@ -3195,8 +3238,7 @@
+     }
+     if (kind < 0.62) {
+       const h = calm * step(0.1, 0.6, u) * (1 - step(3, 3.6, u));
+-      this.hand(0, lerp(w[C.lx], this.girth + 0.07, h), lerp(w[C.ly], f.waist + 0.05, h), lerp(w[C.lz], 0.05, h) + 0.1 * sin(h * PI));
+-      w[C.el] = lerp(w[C.el], 1.25, h);
++      // On one leg, the arms hang on.
+       w[C.hx] += 0.03 * h;
+       w[C.hr] += 0.05 * h;
+       w[C.cr] -= 0.06 * h;
+@@ -3224,9 +3266,20 @@
+   /** The lantern goes in front, held steady, whatever the rest is doing. */
+   private lamp(p: Player, lead: number, beatUp: number, high = 0): void {
+     if (this.killer || !p.lantern) return;
+-    const { f, run, want: w } = this;
+-    this.hand(1, -(f.shoulder[0] + 0.12 - 0.02 * run), f.shoulder[1] - 0.22 + 0.05 * run + high + beatUp * 0.012, 0.27 + 0.03 * run + lead * 0.05);
+-    w[C.er] = 0.9;
++    const { f, size, want: w, lampArm } = this;
++    if (this.seated) return;
++    // It hangs at the side and its weight keeps the arm nearly straight. Raised, the arm goes ahead and folds a little.
++    const up = clamp(high * 5, -0.1, 1);
++    const [open, out] = [lampArm.open + up * 0.95 + lead * 0.02, lampArm.out];
++    // Whoever has short legs holds it clear of the ground.
++    const tip = w[C.hp] + w[C.cp];
++    const from = w[C.hy] + 0.12 * cos(w[C.hp]) + (f.shoulder[1] - f.waist - 0.06) * cos(tip);
++    const upper = from - cos(out) * cos(open - tip) * hypot(f.elbow[0] - f.shoulder[0], f.elbow[1] - f.shoulder[1], f.elbow[2] - f.shoulder[2]);
++    const fore = hypot(f.hand[0] - f.elbow[0], f.hand[1] - f.elbow[1], f.hand[2] - f.elbow[2]);
++    const least = Math.acos(clamp((upper - LANTERN / size) / fore, -0.2, 0.97)) - open + tip;
++    this.dangle(1, open, max(lampArm.bend + up * 0.35, least), out);
++    w[C.ry] += beatUp * 0.005;
++    w[C.er] = 0.12;
+   }
+ 
+   // --- Cloth and packs -----------------------------------------------------------------------------------------
+--- a/src/render/musket.ts
++++ b/src/render/musket.ts
+@@ -28,12 +28,13 @@
+     const dt = min(0.05, (now - this.last) / 1000);
+     this.last = now;
+     const [left, right] = hands;
+-    if (how === 'gun-ram') DIR.set(-0.1, 0.96, 0.26);
++    if (how === 'gun-run') DIR.set(0.06, 0.8, -0.62);
++    else if (how === 'gun-ram') DIR.set(-0.1, 0.96, 0.26);
+     else DIR.copy(left).sub(right);
+     DIR.normalize();
+     // Lock up, or outwards where it points at the sky.
+     UP.set(0, 1, 0);
+-    if (DIR.y > 0.7) UP.set(0, 0.3, -1);
++    if (DIR.y > 0.7) UP.set(0, 0.3, how === 'gun-run' ? 1 : -1);
+     SIDE.crossVectors(UP, DIR).normalize();
+     UP.crossVectors(DIR, SIDE);
+     TURN.setFromRotationMatrix(BASIS.makeBasis(SIDE, UP, DIR));
+--- a/src/render/noose.ts
++++ b/src/render/noose.ts
+@@ -154,7 +154,7 @@
+   pose(world: World, p: Player): Player {
+     const n = nooseOf(world, p);
+     const h = n ? undefined : this.hung.get(p.id);
+-    if (h && p.limp <= 0 && p.status === 'up') return { ...p, hung: world.time - h.n.off, tucked: min(1, h.fall / DOWN) } as Player;
++    if (h && p.limp <= 0 && p.status === 'up') return { ...p, hung: 9, tucked: min(1, h.fall / DOWN) } as Player;
+     return n && world.time - n.off > 0.05 ? { ...p, hung: world.time - n.off } as Player : p;
+   }
+ 
+--- a/src/render/person.ts
++++ b/src/render/person.ts
+@@ -3,8 +3,8 @@
+ import { Mark } from './weight';
+ import * as THREE from 'three';
+ import type { ItemKind, Player } from '../sim/game';
+-import { PERSON, Pose, angleBetween, climbing, radiusOf } from '../sim/move';
+-import { clamp, floorHeight, pushOut, type LooseKind } from '../sim/island';
++import { Pose, angleBetween, climbing, radiusOf } from '../sim/move';
++import { clamp, floorHeight, pushOut } from '../sim/island';
+ import { UP as CLIMBS, perchOf } from '../sim/trees';
+ import { deckAt } from './bridges';
+ import { ARM, CHEST, FOOT, FORE, HEAD, HIPS, KILLER_SCALE, SHIN, THIGH } from './mould';
+@@ -57,28 +57,6 @@
+ const turnOf = (q: THREE.Quaternion, x: number, y: number, z: number) => q.setFromEuler(EULER.set(x, y, z, 'YXZ'));
+ // Room to work in, so nothing is made anew every frame.
+ const [HIP_Q, CHEST_Q, HEAD_Q, SPIN, TMP_Q, FOOT_Q] = Array.from({ length: 6 }, () => new THREE.Quaternion());
+-/** Where the middle of the left hand goes on a thing, seen from the thing: `at`, and `out` times half the thickness of the hand. The right one is its mirror. */
+-type Grip = { at: [number, number, number]; out: [number, number, number] };
+-/** `low` and `ahead`: how much lower and further out than usual the arms hold it. `right`: the right hand has a place of its own, unless it has the lantern. */
+-const GRIPS: Partial<Record<ItemKind, Grip & { low: number; ahead?: number; right?: [number, number, number] }>> = {
+-  // The right hand round its handle.
+-  'fuel can': { at: [0.24, 0.45, 0], out: [0.95, -0.4, 0], low: 0.14, right: [-0.1, 0.79, 0] },
+-  battery: { at: [0.261, 0.14, -0.03], out: [1, 0, 0], low: 0.13 },
+-  // Behind its two lower blades.
+-  propeller: { at: [0.25, 0.25, -0.07], out: [0, 0, -0.68], low: 0.14 },
+-  // Under the plate.
+-  cake: { at: [0.24, 0, -0.03], out: [0, -0.45, 0], low: 0.31, ahead: 0.11 },
+-  // By its back edges, held off the knees.
+-  totem: { at: [0.45, 0.53, -0.293], out: [0, 0, -1], low: 0, ahead: 0.05 },
+-};
+-/** The same for what is pushed and lifted (`heave`). `deep`: half its depth. `up`: drawn that much higher, or short arms would not get below it. */
+-const LIFTS: Record<LooseKind, Grip & { deep: number; up?: number }> = {
+-  crate: { at: [0.28, -0.425, -0.36], out: [0, -0.9, 0], deep: 0.42, up: 0.13 },
+-  keg: { at: [0.29, -0.16, -0.248], out: [0.66, 0, -0.55], deep: 0.4 },
+-  powderkeg: { at: [0.312, -0.14, -0.251], out: [0.35, 0, -0.29], deep: 0.36 },
+-  log: { at: [0.34, -0.225, -0.225], out: [0, -0.4, -0.4], deep: 0.28 },
+-  ball: { at: [0.358, -0.147, -0.347], out: [0.39, -0.16, -0.38], deep: 0.45 },
+-};
+ const [HIP_AT, CHEST_AT, NECK_AT, FROM, TO, POLE, LINE, JOINT, TIP, WAY, CENTRE, KEPT] = Array.from({ length: 12 }, () => vec());
+ const [SHOULDER, LOCAL, LAMP] = Array.from({ length: 3 }, () => vec());
+ const BACK_Q = new THREE.Quaternion();
+@@ -486,8 +464,7 @@
+     // Through your own eyes only the shadow of your body is there.
+     if (!this.ghost) this.mesh.material = this.first ? UNSEEN : this.mark?.skin ?? this.body.material;
+     this.grab.age += dt;
+-    if (p.carry < 0) this.grab.thing = this.grip = undefined;
+-    if (p.grip < 0 || p.grip >= PERSON) { this.motion.lifts.on = false; this.fetched = 0; }
++    if (p.carry < 0) this.grab.thing = undefined;
+     this.stain(p.paint ?? 0);
+     if (this.first && this.view) {
+       this.pose(p, dt, time, loose);
+@@ -510,29 +487,9 @@
+       this.palm(1, this.handAt).applyMatrix4(this.root.matrixWorld);
+       if (labour.lamp !== 'hand') this.handAt.lerp(labour.spot, labour.rests);
+       this.pull(mood, p);
+-      const { grip } = this;
+-      if (grip && this.girth) {
+-        // By the hands themselves, not the wrists.
+-        const wide = grip.at[0] + grip.out[0] * this.girth.fist;
+-        this.palm(0, this.overhead);
+-        const own = grip.right;
+-        const now = own ? this.overhead.x : (this.overhead.x - this.palm(1, WAY).x) / 2;
+-        const { holds } = this.motion;
+-        const alone = labour.away > 0 || this.tucks > 0;
+-        holds.turn = alone || own ? 0 : clamp(holds.turn + (WAY.z - this.overhead.z) * 0.1, -0.1, 0.1) || 0;
+-        if (alone) this.spread *= 0.8;
+-        else this.spread = clamp(this.spread + (wide - now) * 0.2, -0.2, 0.2) || 0;
+-        holds.reach = !!own && !alone;
+-        if (own) {
+-          this.overhead.x -= wide;
+-          const to = WAY.set(own[0], own[1] - grip.at[1] - grip.out[1] * this.girth.fist, own[2] - grip.at[2] - grip.out[2] * this.girth.fist).divideScalar(this.size).add(this.overhead);
+-          const off = this.astray[1].add(LINE.copy(to).sub(this.palm(1, TO)).multiplyScalar(alone ? 0 : 0.25)).clampLength(0, 0.25);
+-          if (off.x + off.y + off.z < 9) holds.right.copy(to).add(off);
+-          else off.set(0, 0, 0);
+-        } else this.overhead.lerp(WAY, 0.5);
+-      } else this.overhead.copy(this.hands[0]).add(this.hands[1]).multiplyScalar(0.5);
++      this.overhead.copy(this.hands[0]).add(this.hands[1]).multiplyScalar(0.5);
+       // One hand is at the lantern: the other has the load to itself.
+-      if (p.carry >= 0 && labour.away > 0) this.overhead.lerp(WAY.set(-this.motion.girth - 0.015, 0, 0).applyQuaternion(CHEST_Q).add(grip ? this.palm(0, TO) : this.hands[0]), Math.min(1, labour.away * 1.6));
++      if (p.carry >= 0 && labour.away > 0) this.overhead.lerp(WAY.set(-this.motion.girth - 0.015, 0, 0).applyQuaternion(CHEST_Q).add(this.hands[0]), Math.min(1, labour.away * 1.6));
+       this.tucks = clamp(this.tucks + (p.carry >= 0 && climbing(p) && p.pose !== Pose.climb ? dt / 0.12 : -dt / 0.16), 0, 1);
+       if (this.tucks) this.overhead.lerp(WAY.set(-0.05, -0.02, 0).applyQuaternion(CHEST_Q).add(this.hands[1]), this.tucks);
+       this.overhead.applyMatrix4(this.root.matrixWorld);
+@@ -689,40 +646,6 @@
+   /** Something small comes into your hand, or leaves it for a mouth, through your own eyes. */
+   pass(...how: Parameters<FirstPerson['pass']>): void { this.own?.pass(...how); }
+ 
+-  /**
+-   * A crate, keg, log or ball they hold, wherever the rules have it: the hands go to it. A small one is drawn nearer than it is,
+-   * or nobody could reach it. It slides there and, let go, back.
+-   */
+-  heave(thing: THREE.Object3D, kind: LooseKind): void {
+-    const { lifts, belly } = this.motion;
+-    if (!this.fetched) for (const v of this.astray) v.set(0, 0, 0);
+-    this.fetched = this.first ? 0 : Math.min(1, this.fetched + 0.08);
+-    lifts.on = !this.first;
+-    if (this.first) return;
+-    const { at, out, deep, up = 0 } = LIFTS[kind];
+-    LOCAL.copy(thing.position).sub(this.root.position).applyQuaternion(TMP_Q.copy(this.root.quaternion).invert());
+-    const flat = Math.hypot(LOCAL.x, LOCAL.z) || 1;
+-    const near = Math.min(flat, deep + Math.max(0.34, belly + 0.12) * this.size);
+-    const by = (near - flat) * this.fetched;
+-    thing.position.add(WAY.set(LOCAL.x / flat, 0, LOCAL.z / flat).multiplyScalar(by).applyQuaternion(this.root.quaternion));
+-    thing.position.y += up * this.fetched;
+-    LOCAL.y += up * this.fetched;
+-    LOCAL.z += (LOCAL.z / flat) * by;
+-    const fist = this.girth?.fist ?? 0.08;
+-    for (const s of [0, 1]) {
+-      const to = lifts.to[s].set((s ? -1 : 1) * (at[0] / this.size + out[0] * fist), (LOCAL.y + at[1]) / this.size + out[1] * fist, (LOCAL.z + at[2]) / this.size + out[2] * fist);
+-      // What the hand missed it by goes on top the next time.
+-      const off = this.astray[s].add(WAY.copy(to).sub(this.palm(s, TO)).multiplyScalar(0.25)).clampLength(0, 0.25);
+-      if (off.x + off.y + off.z < 9) to.add(off);
+-      else off.set(0, 0, 0);
+-    }
+-  }
+-  private readonly astray = [vec(), vec()];
+-  private fetched = 0;
+-  /** How the thing in the arms is held, and how much wider the arms have to go for the hands to be at its sides. */
+-  private grip?: Grip & { right?: [number, number, number] };
+-  private spread = 0;
+-
+   /** Puts what this person carries into their hands, or low in their own view. */
+   hold(thing: THREE.Object3D, yaw: number, kind: ItemKind): void {
+     // The totem turns in the arms by itself (stare.ts).
+@@ -736,11 +659,7 @@
+       this.grab.at.copy(thing.position);
+       this.grab.turn.copy(thing.quaternion);
+     }
+-    const grip = GRIPS[kind];
+-    if (this.grip !== grip) { this.grip = grip; this.spread = this.motion.holds.turn = 0; this.motion.holds.reach = false; this.astray[1].set(0, 0, 0); }
+-    this.motion.girth = grip ? grip.at[0] + grip.out[0] * (this.girth?.fist ?? 0) + this.spread : clamp(wide / 2, 0.12, 0.27);
+-    this.motion.holds.low = grip?.low ?? 0;
+-    this.motion.holds.ahead = (grip?.ahead ?? 0) + (grip ? Math.max(0, this.motion.belly - 0.2) : 0);
++    this.motion.girth = clamp(wide / 2, 0.12, 0.27);
+     if (this.first && this.own) {
+       const { grab } = this;
+       if (grab.thing !== thing) {
+@@ -773,17 +692,8 @@
+       thing.scale.setScalar(1);
+       thing.quaternion.setFromAxisAngle(UP, yaw + turned);
+     }
+-    if (grip && this.girth && !this.first) {
+-      const { at, out } = grip;
+-      const [up, ahead] = [at[1] + out[1] * this.girth.fist, at[2] + out[2] * this.girth.fist];
+-      // Under one arm it is the middle that counts.
+-      WAY.set(Math.sin(yaw) * ahead, up, Math.cos(yaw) * ahead);
+-      if (this.tucks) WAY.lerp(TO.copy(middle).applyQuaternion(thing.quaternion), this.tucks);
+-      thing.position.copy(this.overhead).sub(WAY);
+-    } else {
+-      thing.position.copy(this.overhead).sub(WAY.copy(middle).multiply(thing.scale).applyQuaternion(thing.quaternion));
+-      if (!this.first) thing.position.add(WAY.set(Math.sin(yaw) * 0.05, 0, Math.cos(yaw) * 0.05));
+-    }
++    thing.position.copy(this.overhead).sub(WAY.copy(middle).multiply(thing.scale).applyQuaternion(thing.quaternion));
++    if (!this.first) thing.position.add(WAY.set(Math.sin(yaw) * 0.05, 0, Math.cos(yaw) * 0.05));
+     // It lies where it lay until the hands are there.
+     const got = this.first ? 1 : this.motion.labour.loose < 1 ? step(0, 0.2, this.grab.age) : step(0.15, 0.32, this.grab.age);
+     if (got < 1) {
+@@ -1323,7 +1233,7 @@
+     const n = Math.max(1, Math.round(dt / 0.008));
+     const h = dt / n;
+     // A stiff handle calms it down, however fast the hand itself goes.
+-    const keep = Math.exp(-(this.first ? 7 : 2.6) * h);
++    const keep = Math.exp(-(this.first ? 7 : 4.5) * h);
+     const go = LINE.copy(handAt).sub(this.handWas).divideScalar(n);
+     for (let i = 0; i < n; i++) {
+       const hand = this.handWas.add(go);
+@@ -1332,7 +1242,7 @@
+       bob.add(WAY);
+       bob.y -= 9.8 * h * h;
+       WAY.copy(bob).sub(hand).normalize();
+-      const most = this.first ? 0.2 : 0.85;
++      const most = this.first ? 0.2 : 0.4;
+       if (-WAY.y < Math.cos(most)) {
+         const side = Math.hypot(WAY.x, WAY.z) || 1;
+         WAY.set((WAY.x / side) * Math.sin(most), -Math.cos(most), (WAY.z / side) * Math.sin(most));
+--- a/src/render/view.ts
++++ b/src/render/view.ts
+@@ -666,7 +666,7 @@
+       if (!finale.play(i, person, dt, time) && !gulp.play(p, person, dt, time)) {
+         const mood = moodOf(world, p, this.talk > 0);
+         mood.own = i === me && !this.still;
+-        if (this.talkers.has(i) && !this.still) speaking(mood, p, this.levels[i]);
++        if (this.talkers.has(i)) speaking(mood, p, this.levels[i]);
+         person.update(this.nooses?.pose(world, maw.pose(p)) ?? maw.pose(p), dt + (this.late[i]?.dt ?? 0), time, mood, this.late[i]?.n ? RESTED : undefined);
+         this.nooses?.lift(world, p, person.root, person.handAt, person.root.scale.x, dt, time);
+         if (p.role === 'killer' && maw.gone) person.root.visible = false;
+@@ -969,7 +969,6 @@
+       obj.quaternion.slerp(turn.set(o.q[0], o.q[1], o.q[2], o.q[3]), k);
+     };
+     world.props.forEach((o, i) => this.props[i] && glide(this.props[i], o, o.y < 0.4 && landHeight(o.x, o.z) < -0.3 ? o.y + swell(o.x, o.z, time) : lieAt(o.x, o.z, o.y)));
+-    for (const p of world.players) if (p.grip >= 0 && this.props[p.grip]) this.people[p.id]?.heave(this.props[p.grip], world.props[p.grip].kind);
+     let slot = 0;
+     // By what is true and not by what you may see: it must do the same on every screen, his too.
+     const carried = world.items.find((i) => i.kind === 'totem')?.holder ?? -1;
+--- a/src/sim/cargo.ts
++++ b/src/sim/cargo.ts
+@@ -35,7 +35,8 @@
+       for (const [a, b] of ends) s.block(x, deck, z + (a + b) / 2, 0.34, 0.9, b - a, DARK);
+       s.trim(x, deck - 0.7, z, 0.34, 0.68, long, DARK);
+       // The white line she used to float by.
+-      s.trim(x, 0.62, z, 0.33, 0.16, long, HOUSE);
++      let from = -long / 2;
++      for (const [a, b] of [...gaps.map((g) => [g.at - g.width / 2, g.at + g.width / 2]), [long / 2, 0]]) { s.trim(x, 0.62, z + (from + a) / 2, 0.33, 0.16, a - from, HOUSE); from = b; }
+       for (let k = -long / 2 + 1.4; k < long / 2 - 0.8; k += 2.6) {
+         if (gaps.some((g) => Math.abs(g.at - k) < g.width / 2 + 0.6)) continue;
+         s.trim(x, 1.35, z + k, 0.38, 0.62, 0.62, STEEL);
+@@ -46,6 +47,8 @@
+     // The front half. Its sides meet at the stem. Somebody cut a door into the plates.
+     side(-wide, 6, 8.4, [{ at: 1.2, width: 2.2, from: 0, to: 3.1 }]);
+     side(wide, 6, 8.4, [], [-0.2, 2.2]);
++    // Where she broke, torn ribs point into the crack.
++    for (const k of [-1, 1]) s.solid(k * 4.18, -0.7, 1.5, 0.4, 3.3, 0.7);
+     for (const k of [-1, 1]) s.in(k * wide * 0.5, 13.2, -k * 0.61, () => {
+       s.block(0, -0.7, 0, 0.32, 3.8, 7.3, HULL);
+       s.block(0, 3.1, 0, 0.36, 2.3, 7.4, DARK);
+@@ -65,7 +68,7 @@
+     // Lamps along her: from the water one sees that this was a ship.
+     s.lamp(0, deck + 2.6, 15.6, 7, 12);
+     s.trim(0, deck + 1.9, 15.6, 0.14, 1.4, 0.14, STEEL);
+-    s.trim(0, deck + 3.2, 15.6, 0.34, 0.4, 0.34, '#ffb45a');
++    s.block(0, deck + 3.2, 15.6, 0.34, 0.4, 0.34, '#ffb45a');
+     // The hold: goods to run round and to hide behind.
+     s.room(0, 6.4, 8, 9.2, 3, 0.8);
+     const goods = ['#7d5a3c', '#8a6b45', '#4b6480', '#7a3b2e'];
+@@ -90,13 +93,14 @@
+     // The back half has turned a little. One runs through the crack between them.
+     s.in(-1.2, -9.2, 0.17, () => {
+       side(-wide, 0, 11.4, [], [-5, -2.8]);
++      for (const k of [-1, 1]) s.solid(k * 4.18, -0.7, 6, 0.4, 3.3, 0.7);
+       // Her own gangway, on the other side than the plank.
+       s.in(-wide - 1.05, 3.6, Math.PI / 2, () => s.stairs(0, 0, 11, 0.3, 0.64, 1.7, WOOD, 0, true));
+       s.block(-wide - 0.95, -0.3, -3.9, 1.9, deck + 0.3, 2.4, PLANK);
+       side(wide, 0, 11.4, [{ at: -2.6, width: 2.2, from: 0, to: 3.1 }]);
+       s.wall(0, -5.7, wide * 2, 4.2, HULL, false, [], -0.7, 0.32);
+-      s.trim(0, 0.6, -6, 0.3, 2.2, 0.9, STEEL);
+-      for (const a of [-0.8, 0.8]) s.trim(0, 0.9, -6.1, 1.9, 0.4, 0.14, '#8a6a34', a * 0.2);
++      s.block(0, 0.6, -6, 0.3, 2.2, 0.9, STEEL);
++      for (const a of [-0.8, 0.8]) s.block(0, 0.9, -6.1, 1.9, 0.4, 0.14, '#8a6a34', { turn: a * 0.2 });
+       s.block(0, deck - 0.24, 0, wide * 2, 0.24, 11.4, PLANK);
+       s.block(0, -0.3, 0, 7.9, 0.4, 11.3, STEEL);
+       s.room(0, 0, 8, 11.2, 3, 1);
+@@ -114,7 +118,7 @@
+       s.block(0, deck + 3.2, -0.1, 5.4, 0.2, 5.4, DARK);
+       s.room(0, -0.1, 4.4, 4.4, 3.1, 0.5, deck);
+       s.cupboard(0, -1.95, 0, deck, 2.4, 0.95, PLANK);
+-      s.trim(0, deck + 0.95, -1.5, 1, 1, 0.1, '#8a6a34');
++      s.block(0, deck + 0.95, -1.5, 1, 1, 0.1, '#8a6a34');
+       s.lamp(0, deck + 2.6, 0, 8, 9);
+       // The rope of her horn hangs in the corner of the bridge, in sight of all three doors.
+       ROPES.push({ ...s.at(ROPE.x, ROPE.z), y: s.y + deck, turn: out + 1.35 + 0.17 });
+--- a/src/sim/landmarks.ts
++++ b/src/sim/landmarks.ts
+@@ -114,7 +114,7 @@
+   // Still calling for help. Nobody answers. (Has a back door.)
+   (s, w) => {
+     s.table(w / 2 - 0.72, 0, 2.2, 0.85, Math.PI / 2);
+-    s.trim(w / 2 - 0.62, 0.95, -0.35, 0.5, 0.55, 0.95, STEEL);
++    s.block(w / 2 - 0.62, 0.95, -0.35, 0.5, 0.55, 0.95, STEEL);
+     s.trim(w / 2 - 0.9, 1.1, -0.55, 0.05, 0.22, 0.32, '#c9a04c');
+     for (const [z, c] of [[-0.2, RED], [-0.05, '#4f7568']] as const) s.trim(w / 2 - 0.9, 1.15, z, 0.06, 0.1, 0.1, c);
+     s.trim(w / 2 - 0.62, 0.95, 0.5, 0.45, 0.35, 0.5, '#3b3f42');
+@@ -346,8 +346,8 @@
+       // Twelve wall panels with two ways in.
+       for (let i = 0; i < 12; i++) {
+         if (i === 3 || i === 9) continue;
+-        const a = (i / 12) * Math.PI * 2;
+-        s.solid(cos(a) * 10.2, -1, sin(a) * 10.2, 0.5, 5, 5.5, -a);
++        // Each in two pieces, as the canvas is round.
++        for (const a of [i / 12 - 1 / 48, i / 12 + 1 / 48].map((k) => k * Math.PI * 2)) s.solid(cos(a) * 10.3, -1, sin(a) * 10.3, 0.3, 5, 2.75, -a);
+       }
+       // The gold posts of the two gates.
+       for (const x of [-2.6, 2.6]) for (const z of [-10.8, 10.8]) s.solid(x, -1, z, 0.7, 5, 0.75);
+@@ -455,7 +455,7 @@
+       // The front room: bed, wardrobe, and somebody's bag, still packed.
+       s.bed(-9.85, 2.05);
+       s.cupboard(-8.75, 0.95, 0, 0.15, 0.55, 0.6, '#8a6b45');
+-      s.decor('locker', -7.42, 5.7, 1, -Math.PI / 2, 0.15);
++      s.decor('locker', -7.42, 6.28, 1, -Math.PI / 2, 0.15);
+       s.decor('suitcase', -9, 4.6, 1, 0.7, 0.15);
+       // At the end of the corridor somebody sat and watched the road.
+       s.chair(-5.35, 5.95);
+@@ -503,7 +503,7 @@
+       // The generator, still warm, and a fence with holes in it.
+       s.block(-5.2, 0, -3.4, 2.4, 1.35, 1.4, STEEL);
+       s.block(-5.2, 0, -1.2, 1.2, 0.8, 1.1, RED);
+-      s.trim(-5.2, 1.35, -3.6, 0.3, 0.9, 0.3, '#3b3f42');
++      s.block(-5.2, 1.35, -3.6, 0.3, 0.9, 0.3, '#3b3f42');
+       for (let i = 0; i < 5; i++) s.trim(-5.65, 0.3 + i * 0.17, -2.69, 1.05, 0.07, 0.06, '#3b3f42');
+       s.trim(-4.55, 0.75, -2.69, 0.42, 0.34, 0.06, '#3b3f42');
+       s.trim(-4.55, 0.82, -2.66, 0.24, 0.2, 0.05, CREAM);
+@@ -630,15 +630,20 @@
+       s.wall(-3.9, 2.7, 5, 3, pale, false, [], up);
+       s.block(-3.75, up + 3, 0, 12, 0.3, d + 0.5, mint);
+       s.room(-3.75, 0, 11.5, d, 3, 1, up);
+-      s.block(6.8, 0, d / 2 + 5.4, 4, 2.1, 1.9, '#f0f0f1', { turn: -2.7 });
++      s.trim(6.8, 0, d / 2 + 5.4, 4, 2.1, 1.9, '#f0f0f1', -2.7);
++      s.in(6.8, d / 2 + 5.4, -2.7, () => { s.solid(-0.55, 0, 0, 3.1, 2.1, 1.9); s.solid(1.02, 0, 0, 0.95, 1.9, 1.66); s.solid(1.4, 0, 0, 0.9, 1.5, 1.85); });
+       s.trim(-4, h + 0.35, d / 2, 0.8, 2.4, 0.4, '#ef4d5a');
+       s.trim(-4, h + 1.15, d / 2 + 0.02, 2.4, 0.8, 0.4, '#ef4d5a');
+       s.plain = true;
+       // Iron stairs to the roof, where a water tank and a vent stand. The way down is a jump.
+       s.block(-w / 2 - 1.2, h - 0.01, 3.7, 2.1, 0.36, 2.2, STEEL);
+       s.in(-w / 2 - 1.2, -5.3, -Math.PI / 2, () => s.stairs(0, 0, 12, 0.32, 0.67, 1.7, STEEL));
+-      for (const z of [2.8, 4.6]) s.trim(-w / 2 - 2.15, 0, z, 0.14, h + 1.2, 0.14, STEEL);
++      for (const z of [2.8, 4.6]) s.block(-w / 2 - 2.15, 0, z, 0.14, h + 1.2, 0.14, STEEL);
+       s.trim(-w / 2 - 2.15, h + 1.1, 3.7, 0.1, 0.1, 1.9, STEEL);
++      s.solid(-w / 2 - 2.15, up, 3.7, 0.1, 0.85, 1.9);
++      // The edge of the roof, low enough to step on. One corner is gone.
++      for (const z of [-1, 1]) s.solid(z < 0 ? 5.9 : 4.95, up, z * (d / 2 + 0.11), z < 0 ? 7.6 : 5.7, 0.4, 0.36);
++      s.solid(w / 2 + 0.11, up, -0.9, 0.36, 0.4, 10.6);
+       s.solid(5.4, h + 0.3, -2, 2, 2.2, 2);
+       s.solid(7.4, h + 0.3, 3.2, 1.4, 0.8, 1.1);
+       s.solid((WELL.x0 + WELL.x1) / 2, up, WELL.z1 + 0.09, WELL.x1 - WELL.x0, 0.9, 0.12);
+@@ -662,6 +667,8 @@
+       s.chair(1.5, 0.85, -Math.PI / 2);
+       // The theatre: one table under one lamp.
+       s.dressed(() => s.block(7.5, 0.15, 0.7, 2.4, 0.85, 1.1, '#8f9a92'));
++      // The tray beside it.
++      s.solid(5.9, 0.15, 0.1, 0.6, 0.9, 0.4, 0.2);
+       s.decor('bones', 3.2, 5.1, 1, 0.3, 0.15);
+       s.shelf(2.42, -0.35, Math.PI / 2, 0.15, 1.5, ['#b8434b', white, mint]);
+       // The cold store: a wall of drawers for people. One stands open.
+@@ -727,7 +734,7 @@
+       for (const x of [-4, 4]) for (const z of [-3, 3]) s.block(x, 0.15, z, 0.35, 3, 0.35, WOOD);
+       s.dressed(() => s.roof(0, 3.1, 0, 10.4, 8.4, 2.2, '#c79a52'));
+       s.block(0, 0.15, 1.2, 4.6, 1.05, 0.7, WOOD);
+-      s.trim(0, 1.2, 1.2, 5, 0.12, 1, PLANK);
++      s.block(0, 1.2, 1.2, 5, 0.12, 1, PLANK);
+       s.shelf(0, -1.3, 0, 0.15, 4, ['#4f7568', RED, '#c9a04c', '#4b6480']);
+       for (const x of [-1.6, -0.5, 1.7]) s.block(x, 0.15, 2.5, 0.45, 0.62, 0.45, RED);
+       s.lamp(0, 2.7, 1);
+@@ -915,10 +922,12 @@
+       for (const x of [5, 7.2]) for (const z of [3.7, 5.9]) s.block(x, 10.5, z, 0.4, 2, 0.4, WOOD);
+       s.roof(6.1, 12.5, 4.8, 3.8, 3.8, 3.1, '#4b6480');
+       s.trim(6.1, 11.1, 4.8, 0.9, 1, 0.9, '#b0892f');
++      // The stones that hold up the back wall.
++      for (const x of [-2.3, 2.3]) s.solid(x, -0.6, -d / 2 - 0.5, 0.7, 1.75, 0.8);
+       // Pews. The last prayer was not for God.
+       for (let i = 0; i < 3; i++) for (const k of [-1, 1]) {
+         if (i === 1 && k === 1) s.in(2.3, 2.3, 0.4, () => { s.block(0, 0.15, 0, 2.6, 0.5, 0.5, WOOD); });
+-        else s.in(k * 2.4, 4.4 - i * 2, Math.PI, () => { s.block(0, 0.15, 0, 2.7, 0.45, 0.5, WOOD); s.trim(0, 0.6, -0.22, 2.7, 0.5, 0.08, WOOD); });
++        else s.in(k * 2.4, 4.4 - i * 2, Math.PI, () => { s.block(0, 0.15, 0, 2.7, 0.45, 0.5, WOOD); s.block(0, 0.6, -0.22, 2.7, 0.5, 0.08, WOOD); });
+       }
+       s.block(0, 0.15, -1.95, 2.9, 0.3, 1.9, STONE);
+       s.block(0, 0.45, -2.15, 2.2, 0.8, 0.9, CREAM);
+--- a/src/sim/nooks.ts
++++ b/src/sim/nooks.ts
+@@ -91,7 +91,7 @@
+       // Dug for the next one.
+       s.trim(3, -0.02, 1.4, 0.9, 0.06, 1.9, '#1d1712');
+       s.block(4, -0.2, 1.4, 0.8, 0.6, 2, '#5a4632');
+-      s.trim(4, 0.3, 1.8, 0.1, 1.4, 0.12, WOOD, 0.3);
++      s.block(4, 0.3, 1.8, 0.1, 1.4, 0.12, WOOD, { turn: 0.3 });
+       lowWall(s, [[-1.6, 4], [-5.2, 3.8], [-5.4, -1], GAP, [-5.2, -3.4], [-2, -5], [3.4, -4.9], [5.4, -2.4]]);
+       s.decor('lamp', 1.6, 4, 1, 3);
+       s.decor('dead', -4, 2.2, 0.8);
+@@ -193,7 +193,7 @@
+       s.block(-1.4, 0, -0.6, 2.2, 1.5, 1.6, STEEL);
+       s.block(1, 0, -0.6, 2.6, 0.7, 0.7, STEEL);
+       s.block(2.6, 0, -0.6, 0.8, 1.2, 0.8, RED);
+-      s.trim(-1.4, 1.5, -0.6, 0.4, 1.1, 0.4, '#3b3f42');
++      s.block(-1.4, 1.5, -0.6, 0.4, 1.1, 0.4, '#3b3f42');
+       s.lamp(-0.1, 1.5, 0.4);
+       s.block(-3.6, 0, -2.8, 0.2, 1.4, 3, PLANK);
+       s.block(1.4, 0, -3.8, 4, 1.4, 0.2, PLANK);
+@@ -246,7 +246,7 @@
+       s.decor('bonfire', 0, 0, 0.8);
+       s.lamp(0, 1.4, 0);
+       s.block(0, 0, -3.4, 2.4, 0.42, 0.5, PLANK);
+-      s.trim(0, 0.42, -3.18, 2.4, 0.5, 0.08, PLANK);
++      s.block(0, 0.42, -3.18, 2.4, 0.5, 0.08, PLANK);
+       s.block(-4.4, -0.3, -4.4, 3.4, 1.2, 0.7, STONE, { turn: 0.7 });
+       s.block(4.4, -0.3, -4.4, 3.4, 1.2, 0.7, STONE, { turn: -0.7 });
+       s.decor('tent', 5.2, 1.6, 1, -1.2);
+--- a/src/sim/site.ts
++++ b/src/sim/site.ts
+@@ -27,38 +27,86 @@
+ export const windowAt = (at: number, width = 1.7, from = 1.05, to = 2.4): Gap => ({ at, width, from, to });
+ export const doorAt = (at: number, width = 2.4, to = 3): Gap => ({ at, width, from: 0, to });
+ 
+-/** Kinds you bump into: radius and height at scale 1, and how hard they throw you up. */
++/** Kinds you bump into: radius and height at scale 1, and how hard they throw you up. Nothing else grows nearer than the radius. */
+ export const BODY: Partial<Record<DecorKind, [r: number, h: number, bounce?: number]>> = {
+-  palm: [0.32, 6], tree: [0.42, 5], jungle: [0.85, 9], dead: [0.35, 5], rock: [0.85, 0.95], boulder: [2.1, 2.3], stump: [0.55, 0.55],
+-  shroom: [1.05, 0.95], lamp: [0.14, 3], torch: [0.12, 1.8], lighthouse: [3, 18], mast: [1.3, 17], pillar: [0.65, 3.6],
+-  umbrella: [0.08, 4], barrel: [0.5, 1.15], locker: [0.45, 2], bonfire: [1, 1], trampoline: [1.7, 0.75, 13], rowboat: [0.95, 0.6], sign: [0.1, 1.6],
+-  grave: [0.3, 0.9], idol: [0.5, 1.3], well: [1.05, 0.9], dummy: [0.3, 1],
++  palm: [0.32, 6], tree: [0.42, 5], jungle: [0.85, 9], dead: [0.35, 5], rock: [1.1, 0.95], boulder: [2.35, 2.3], stump: [0.46, 0.6],
++  shroom: [1.02, 0.95], lamp: [0.14, 3], torch: [0.17, 1.8], lighthouse: [3, 18], mast: [1.3, 17], pillar: [0.56, 3.6],
++  umbrella: [0.08, 4], barrel: [0.5, 1.15], locker: [0.45, 2], bonfire: [1, 1], trampoline: [1.75, 0.75, 13], rowboat: [0.95, 0.6], sign: [0.1, 1.8],
++  grave: [0.3, 0.9], idol: [0.52, 1.3], well: [1.05, 0.9], dummy: [0.4, 1.05],
+ };
+-/** Long things are bumped into as boxes instead: middle x, z, bottom, then width, height and depth. */
+-const BOXES: Partial<Record<DecorKind, [x: number, z: number, y: number, w: number, h: number, d: number][]>> = {
+-  arch: [[-1.9, 0, -0.5, 1.15, 4.6, 1], [1.9, 0, -0.5, 1.15, 4.6, 1], [0, 0, 3.2, 5, 0.9, 1]],
+-  plane: [[0, 0, -0.5, 1.9, 2.5, 7.4], [3.4, 0.4, -0.3, 4.8, 0.62, 1.4]],
+-  rack: [[0, 0, -0.3, 2.5, 2.1, 0.3]],
+-  fallen: [[0, 0, -0.4, 6.8, 1.75, 1.25]],
+-  cart: [[0, 0, -0.2, 1.3, 1.2, 1.9]],
+-  hammock: [[-1.6, 0, 0, 0.2, 1.6, 0.2], [1.6, 0, 0, 0.2, 1.6, 0.2], [0, 0, 0.3, 2.4, 0.7, 0.5]],
+-  tent: [[0, 0, -0.3, 1.6, 2, 2.6]],
+-  // Arms and all.
+-  tiki: [[0, 0, -1, 7.3, 9, 7.3]],
++/** Middle x, z, bottom, then width, height, depth and which way it is turned. */
++type Box = [x: number, z: number, y: number, w: number, h: number, d: number, turn?: number];
++/** Middle x, z, bottom, then radius and height. */
++type Round = [x: number, z: number, y: number, r: number, h: number];
++/**
++ * What is not simply round is bumped into as these instead. The numbers come from the drawn shapes:
++ * test/hitbox.test.ts lays one over the other and says where somebody would stop in the air or walk into the picture.
++ */
++const BOXES: Partial<Record<DecorKind, Box[]>> = {
++  arch: [[-1.92, 0, -0.5, 1.2, 4.6, 1.08], [1.92, 0, -0.5, 1.2, 4.6, 1.08], [0, 0, 3.2, 5, 0.9, 1]],
++  // Nose, cabin, tail, the fin across it, and the wings: a stump on one side, the other in the grass.
++  plane: [
++    [0, 3.05, -0.5, 1.3, 2.2, 0.9], [0, 1, -0.5, 1.95, 2.45, 3.2], [0, -0.95, -0.5, 1.6, 2.5, 0.7], [0, -1.6, -0.5, 1.4, 2.5, 0.65], [0, -2.65, -0.5, 0.88, 2.5, 1.25], [-0.06, -3.6, -0.5, 0.36, 2.6, 0.66],
++    [-0.8, -3.55, -0.5, 0.9, 2.1, 0.7], [-1.5, 0.72, -0.5, 1.1, 1.65, 1.45], [-1.15, -1.05, -0.5, 0.3, 2.3, 0.75], [3.4, 0.4, -0.3, 4.8, 0.71, 1.4],
++  ],
++  rack: [[0, 0, -0.3, 2.7, 2.1, 0.3], [-1.2, 0, -0.3, 0.16, 0.9, 0.62], [1.2, 0, -0.3, 0.16, 0.9, 0.62]],
++  // The trunk is thicker at the foot, and the roots spread there.
++  fallen: [[-1.7, 0, -0.4, 3.6, 1.75, 1.45], [1.75, 0, -0.4, 3.3, 1.6, 1.3], [-3.6, 0, -0.4, 0.4, 1.75, 1.3], [-3.85, -0.8, -0.4, 1.1, 1.2, 0.28, -0.75], [-3.85, 0.8, -0.4, 1.1, 1.2, 0.28, 0.75], [2.45, 0, -0.4, 0.6, 1.15, 1.75]],
++  // With its wheels, and the shafts in front.
++  cart: [[0, 0, -0.2, 1.3, 1.2, 1.95], [0, 0, -0.2, 1.6, 1.13, 1], [-0.41, 1.3, -0.2, 0.14, 0.85, 0.7], [0.41, 1.3, -0.2, 0.14, 0.85, 0.7]],
++  // Wide in the middle and narrow at the ends.
++  hammock: [[-1.62, 0, 0, 0.22, 1.7, 0.22], [1.62, 0, 0, 0.22, 1.7, 0.22], [0, 0, 0.3, 2.6, 0.62, 0.5], [0, 0, 0.3, 1.7, 0.62, 0.9]],
++  // Canvas: broad below, a ridge above.
++  tent: [[0, 0, -0.3, 1.75, 1.05, 3.1], [0, 0, -0.3, 0.75, 1.9, 3.1]],
++  // The giant with his corners cut off, and the feet and hands he sits on.
++  tiki: [
++    [0, -0.05, -1, 6.9, 9, 5], [0, 0, -1, 5.7, 9, 6.5],
++    [-3.95, -0.3, -1, 1.1, 1.7, 5.9], [3.95, -0.12, -1, 1.1, 1.75, 6.5], [0, -3.55, -1, 7.7, 1.9, 1], [0, -3.65, -1, 6.8, 1.95, 1.2], [0.1, 3.5, -1, 7.4, 1.4, 1.1], [-1.95, 3.35, -1, 3.5, 1.52, 0.9],
++  ],
++  // Pieces, as a boat is round at the sides and pointed in front. Its middle is full: nobody gets caught between the benches.
++  rowboat: [[0, -1.52, -1, 1.42, 1.7, 0.66], [0, -0.35, -1, 1.8, 1.65, 1.7], [0, 0.88, -1, 1.55, 1.72, 0.76], [0, 1.4, -1, 1.12, 1.76, 0.3], [0, 1.65, -1, 0.78, 1.85, 0.24], [0, 1.84, -1, 0.4, 1.9, 0.3]],
++  locker: [[0, 0, -1, 1.08, 3.15, 0.8]],
++  grave: [[0, -0.05, -1, 0.75, 1.95, 0.42]],
++  mast: [[0, 0, -1, 2.05, 18, 2.05]],
++  sign: [[-0.02, 0.09, -1, 1.45, 2.8, 0.16]],
++  lounger: [[0, 0.22, -0.3, 0.74, 0.715, 1.4], [0, -0.66, -0.3, 0.74, 0.92, 0.36], [0, -0.98, -0.3, 0.74, 1.15, 0.28]],
++  suitcase: [[0, 0, -0.3, 0.78, 0.88, 0.32]],
++  // Moss and fallen stone at its foot.
++  pillar: [[-0.1, 0.52, -1, 0.96, 1.5, 0.28]],
++  note: [[0, 0.03, -1, 0.38, 2.1, 0.2]],
+ };
++/** Round pieces at the foot of something, or that it is made of. */
++const ROUNDS: Partial<Record<DecorKind, Round[]>> = {
++  // One tall lump and two low ones, as the camera has it in lie.ts.
++  boulder: [[-0.2, -0.12, -1, 1.7, 3.3], [1.3, -0.08, -1, 0.68, 1.7], [1.5, 1.05, -1, 0.72, 1.9], [-1.6, 1.42, -1, 0.42, 1.75]],
++  rock: [[-0.05, -0.02, -1, 0.8, 1.72], [-0.05, -0.02, -1, 0.5, 2.1], [0.78, 0.48, -1, 0.3, 1.55]],
++  // The fire, and the ring of stones one steps over.
++  bonfire: [[0, 0, -1, 0.55, 1.8], [0, 0, -1, 1.05, 1.25]],
++  pillar: [[0, 0, -1, 0.56, 4.6]],
++  dead: [[0, -0.15, -1, 0.46, 1.7], [0, -0.1, -1, 0.35, 6]],
++};
++
++/** Rocks sit in a slope, not on its lower edge: how much lower than their middle's ground. `lay` in render/lie.ts draws them there. */
++export function sunk(kind: DecorKind, x: number, z: number, y: number, scale: number): number {
++  const r = kind === 'boulder' ? 1.7 * scale : kind === 'rock' ? 0.8 * scale : 0;
++  if (!r) return 0;
++  const low = y > 0 ? Math.min(landHeight(x, z + r), landHeight(x + r, z), landHeight(x, z - r), landHeight(x - r, z)) : y;
++  return Math.min(Math.max((y - low) * 0.6, 0), r * 0.45) + 0.05;
++}
+ 
+ export function addDecor(kind: DecorKind, x: number, z: number, scale = 1, turn = 0, y = landHeight(x, z)): Decor {
+   const item = { kind, x, z, y, scale, turn };
+   DECOR.push(item);
++  const [s, c] = [sin(turn), cos(turn)];
++  const foot = y - sunk(kind, x, z, y, scale);
++  const put = (px: number, pz: number, py: number, h: number, r: number, hx: number, hz: number, more = 0, bounce = 0) => SOLIDS.push({
++    x: x + (px * c + pz * s) * scale, z: z + (pz * c - px * s) * scale, y0: foot + py * scale, y1: foot + (py + h) * scale,
++    r: r * scale, hx: hx * scale, hz: hz * scale, sin: r ? 0 : sin(turn + more), cos: r ? 1 : cos(turn + more), bounce,
++  });
+   const body = BODY[kind];
+-  if (body) SOLIDS.push({ x, z, y0: y - 1, y1: y + body[1] * scale, r: body[0] * scale, hx: 0, hz: 0, sin: 0, cos: 1, bounce: body[2] ?? 0 });
+-  const [s, c] = [sin(turn), cos(turn)];
+-  for (const [bx, bz, by, w, h, d] of BOXES[kind] ?? []) {
+-    SOLIDS.push({
+-      x: x + (bx * c + bz * s) * scale, z: z + (bz * c - bx * s) * scale, y0: y + by * scale, y1: y + (by + h) * scale,
+-      r: 0, hx: (w / 2) * scale, hz: (d / 2) * scale, sin: s, cos: c, bounce: 0,
+-    });
+-  }
++  if (body && !BOXES[kind] && !ROUNDS[kind]) put(0, 0, -1 / scale, body[1] + 1 / scale, body[0], 0, 0, 0, body[2]);
++  for (const [px, pz, py, r, h] of ROUNDS[kind] ?? []) put(px, pz, py, h, r, 0, 0);
++  for (const [px, pz, py, w, h, d, more] of BOXES[kind] ?? []) put(px, pz, py, h, 0, w / 2, d / 2, more);
+   if (kind === 'lamp') LAMPS.push({ x: x + s * 0.55, z: z + c * 0.55, y: y + 2.55 });
+   if (kind === 'torch') LAMPS.push({ x, z, y: y + 2.1 });
+   return item;
+@@ -205,7 +253,7 @@
+   chair(x: number, z: number, turn = 0, y = 0.15): void {
+     this.in(x, z, turn, () => {
+       this.block(0, y, 0, 0.48, 0.42, 0.48, WOOD);
+-      this.trim(0, y + 0.42, -0.2, 0.48, 0.55, 0.08, WOOD);
++      this.block(0, y + 0.42, -0.2, 0.48, 0.55, 0.08, WOOD);
+     });
+   }
+   /** Knocked over in a hurry. */
+@@ -213,6 +261,7 @@
+     this.in(x, z, turn, () => {
+       this.trim(0, y, 0, 0.48, 0.48, 0.08, WOOD);
+       this.trim(0, y, 0.3, 0.48, 0.08, 0.55, WOOD);
++      this.solid(0, y, 0, 0.48, 0.48, 0.1);
+     });
+   }
+   shelf(x: number, z: number, turn = 0, y = 0.15, w = 1.7, things = ['#8a3a33', '#4b6480', '#a8733f']): void {
+--- a/src/start/pages.css
++++ b/src/start/pages.css
+@@ -38,12 +38,7 @@
+ #ways-out h3 { margin: calc(1vh + clamp(20px, 3.7vh, 34px)) 0 0.3vh; font: 400 clamp(30px, 5.6vh, 56px) / 1 var(--ui-hand); }
+ #card #ways-out li > p { max-width: none; font-size: clamp(18px, 2.9vh, 28px); line-height: 1.2; }
+ 
+-/* The microphone (voice.css) stands where nothing else is: in the corner above, or at the end of the row of faces. */
+-body:has(#card[data-page='2']:not([hidden])) #mic { top: max(16px, env(safe-area-inset-top)); bottom: auto; right: max(16px, env(safe-area-inset-right)); }
+-
+ @media (max-aspect-ratio: 8/10) {
+-  body:has(#card[data-page='2']:not([hidden])) #mic { top: auto; bottom: calc(max(18px, env(safe-area-inset-bottom) + 6px) + 90px); right: 18px; }
+-  #card[data-page='2'] #ready-place > #ready { max-width: calc(100% - 62px); }
+   #card.paged { padding-bottom: calc(var(--b) + 104px); }
+   #card[data-page='2'] #ways-out { inset: max(20px, env(safe-area-inset-top)) 18px calc(var(--b) + 162px); }
+   #pages footer { left: 18px; right: 18px; flex-wrap: wrap; justify-content: flex-end; gap: 10px 18px; }
+@@ -53,19 +48,15 @@
+   #card[data-page='1'] #ready-place { left: 18px; }
+   #pages .btn.main { --h: 80px; min-width: 190px; }
+   #pages #skip { min-height: 64px; margin-right: auto; }
+-  #card #ways-out h2 { margin-bottom: 16px; font-size: min(10.2vw, 8vh); }
++  #card #ways-out h2 { margin-bottom: 16px; font-size: min(11vw, 8vh); }
+   #card #ways-out > p { margin: -8px 0 14px; font-size: 6vw; text-align: center; white-space: nowrap; }
+   #ways-out ul { flex-direction: column; gap: 14px; }
+   #card #ways-out li { max-width: none; position: relative; }
+-  /* The whole boat, not a tall slice of it. */
+-  #ways-out[data-n='1'] li { flex: 0 1 auto; align-self: stretch; margin: auto 0; }
+-  #ways-out[data-n='1'] figure { flex: 0 1 auto; aspect-ratio: 4 / 3; }
+   #ways-out figure::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(0deg, #070b12e8, #070b1200 58%); }
+   #ways-out figure > span { z-index: 1; left: auto; right: 10px; bottom: 10px; translate: none; gap: 5px; }
+   #ways-out figure > i { left: -8px; top: -8px; width: 54px; z-index: 1; }
+   #ways-out li > :is(h3, p) { position: absolute; z-index: 1; left: 14px; }
+   #ways-out li > h3 { bottom: 36px; margin: 0; font-size: 34px; }
+-  #ways-out li > h3:last-child { bottom: 14px; }
+   #card #ways-out li > p { bottom: 11px; font-size: 18px; }
+   #ways-out em { width: 36px; padding: 4px; }
+ }
+--- a/src/start/pages.ts
++++ b/src/start/pages.ts
+@@ -38,11 +38,10 @@
+     this.close();
+     this.of = of;
+     this.go = go;
+-    // What to do for each way is told to those who want to leave. He only has to know the ways.
+     const box = (this.box = Object.assign(document.createElement('div'), { id: 'pages' }));
+     box.innerHTML = `<section id="ways-out" data-n="${all.length}"><h2>${role === 'killer' ? 'Let nobody escape' : 'Escape the island'}</h2>
+       ${role === 'traitor' ? '<p>You are the traitor: stop them.</p>' : ''}
+-      <ul>${all.map(({ way, name, words, sign, needs }) => `<li><figure>${Array.from({ length: MOMENTS }, (_, i) => `<img src="/art/way-${PICTURES[way]}-${i + 1}.webp" alt="" decoding="async">`).join('')}<i>${sign}</i><span>${needs}</span></figure><h3>${name}</h3>${role === 'killer' ? '' : `<p>${words}</p>`}</li>`).join('')}</ul>${strip}</section>
++      <ul>${all.map(({ way, name, words, sign, needs }) => `<li><figure>${Array.from({ length: MOMENTS }, (_, i) => `<img src="/art/way-${PICTURES[way]}-${i + 1}.webp" alt="" decoding="async">`).join('')}<i>${sign}</i><span>${needs}</span></figure><h3>${name}</h3><p>${words}</p></li>`).join('')}</ul>${strip}</section>
+       <footer><div id="ready-place" data-ready></div><button class="btn quiet" id="skip" type="button" tabindex="-1">Skip</button><button class="btn main" id="next" type="button" aria-label="Enter">${document.body.classList.contains('fingers') ? '' : '<b>Enter</b>'}${ARROW}</button></footer>`;
+     $('skip', box).onclick = () => this.ready();
+     $('next', box).onclick = () => this.next();

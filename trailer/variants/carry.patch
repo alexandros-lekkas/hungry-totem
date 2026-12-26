@@ -1,0 +1,2733 @@
+--- a/src/audio/foley.ts
++++ b/src/audio/foley.ts
+@@ -8,7 +8,7 @@
+ import { say, sungAt } from './throats';
+ import { TUNE } from './tune';
+ import { ON_GROUND, REACH, isPart, type Player, type World } from '../sim/game';
+-import { clamp, clearLine, landHeight, type Vec2 } from '../sim/island';
++import { clamp, clearLine, landHeight, overhead, type Vec2 } from '../sim/island';
+ import { Pose, KILLER_WALK, WALK } from '../sim/move';
+ import { treads } from '../sim/noise';
+ import { Gait, choose } from './gait';
+@@ -441,6 +441,15 @@
+     });
+   }
+ 
++  /** Whoever walks upstairs is heard below: the boards creak over your head, each time a little different. Creeping, they do not. */
++  private boards(p: Player, steps: number, run: number, mine: boolean, killer: boolean, world: World): void {
++    const me = world.players[this.you];
++    if (mine || !me || p.pose === Pose.low || steps % 2) return;
++    const boards = overhead(me, p);
++    // From under the boards, in your own room, so that the floor does not swallow it.
++    if (boards) this.mix.play('creak', { at: { x: p.x, z: p.z, y: boards.y0 - 0.3 }, gain: (killer ? 2 : 1.3) * (0.7 + 0.5 * run), rate: (killer ? 0.95 : 1.35) * (0.88 + Math.random() * 0.24), hold: 0.5 });
++  }
++
+   private step(p: Player, { foot, steps, wet }: Track, speed: number, killer: boolean, mine: boolean, world: World, spot: Where): void {
+     const { mix } = this;
+     const run = clamp((speed - (killer ? KILLER_WALK - 0.7 : WALK - 0.6)) / (killer ? 2.6 : 3.2), 0, 1);
+@@ -451,6 +460,7 @@
+     const rate = (foot ? 0.97 : 1.03) * (0.96 + Math.random() * 0.08);
+     const gait = this.gait(p.id);
+     const now = this.time;
++    this.boards(p, steps, run, mine, killer, world);
+     // A part in somebody's arms is news, however many people walk about.
+     const held = p.carry >= 0 ? CLANK[world.items[p.carry]?.kind] : undefined;
+     if (held && gait.loose('clank', now, mine)) mix.play(held, { ...spot, gain: (0.5 + run * 0.35) * (mine ? 0.5 : 1), rate: 0.95 + Math.random() * 0.1, wait: 0.04 + Math.random() * 0.12 });
+--- a/src/hud.css
++++ b/src/hud.css
+@@ -22,6 +22,9 @@
+ #cross.hold > svg { opacity: 1; }
+ #cross.hold > i { opacity: 0 !important; }
+ #cross[data-aim=near] > i { width: 14px; height: 14px; margin: -7px; background: none; border: 2.5px solid #fff; opacity: 1; }
++/* Aiming: a fine dot in a ring. Empty, the ring is broken and there is no dot. */
++#cross:is([data-aim=sight], [data-aim=empty]) > i { width: 24px; height: 24px; margin: -12px; border: 2px solid #fff; background: radial-gradient(circle, #fff 0 2px, #0000 2.6px); opacity: 1; }
++#cross[data-aim=empty] > i { border: 2px dashed #ffffffb0; background: none; box-shadow: none; }
+ #cross[data-aim=held] > i { width: 12px; height: 12px; margin: -6px; background: var(--gold); opacity: 1; }
+ /* Corner ticks close in on someone you can reach. */
+ #cross:is([data-aim=hit], [data-aim=claw], [data-aim=struck]) > i { width: 26px; height: 26px; margin: -13px; border-radius: 0; box-shadow: none; opacity: var(--wait, 1);
+--- a/src/hud.ts
++++ b/src/hud.ts
+@@ -13,7 +13,7 @@
+ import { type Deed } from './settings';
+ import { FACE_TIME, FACE_WAIT, SUNK, UNSEEN, WATCHED, masked, twinOf } from './sim/gimmick';
+ import { unarmed } from './sim/prowl';
+-import { canRow, capFor, firstTime, met, titleOf, whoIs, type Who } from './who';
++import { canRow, capFor, capsFor, firstTime, met, titleOf, whoIs, type Who } from './who';
+ import { Lines, type Tip } from './lines';
+ import { Taken } from './taken';
+ import { CARD, helpsGhost, isOpening, type Ending, saysTonight } from './story';
+@@ -25,7 +25,7 @@
+ import { lastSeconds, waits } from './seconds';
+ import { hide, mark } from './still';
+ import { safe } from './safe';
+-import { Pose, angleBetween, reach } from './sim/move';
++import { AIMS, Pose, angleBetween, reach } from './sim/move';
+ import { REVIVE, hunted, inFront, mainOffer, ownOffer, type Offer } from './sim/offer';
+ import { RAM, gunOf } from './sim/musket';
+ import { omens } from './omen';
+@@ -63,7 +63,7 @@
+ /** Things a new player learns by doing. Each hint goes away for good once it is done. */
+ /** For so many seconds a sign shows where a part fell. */
+ const SHOWN = 7;
+-const LESSONS = ['look', 'move', 'run', 'jump', 'map', 'throw', 'heavy', 'load', 'lamp', 'moon'] as const;
++const LESSONS = ['look', 'move', 'run', 'jump', 'map', 'throw', 'heavy', 'load', 'aim', 'lamp', 'moon'] as const;
+ type Lesson = (typeof LESSONS)[number];
+ 
+ /** Their eyes are a moment behind his. */
+@@ -684,8 +684,9 @@
+       cross.lastElementChild!.innerHTML = middle;
+     }
+     const target = free && (this.sure || inFront(faces, p));
++    const aims = p.grip === AIMS ? (gunOf(world, p)?.loaded ? 'sight' : 'empty') : '';
+     const near = free && !!$('prompt').firstElementChild;
+-    mark(cross, 'aim', this.struck > 0 ? 'struck' : target ? (p.role === 'killer' ? 'claw' : 'hit') : p.grip >= 0 ? 'held' : near ? 'near' : '');
++    mark(cross, 'aim', this.struck > 0 ? 'struck' : target ? (p.role === 'killer' ? 'claw' : 'hit') : aims || (p.grip >= 0 ? 'held' : near ? 'near' : ''));
+     cross.classList.toggle('off', !free && share <= 0);
+     cross.style.setProperty('--wait', p.role === 'killer' && p.cooldown > 0 ? '0.35' : '1');
+     void dt;
+@@ -792,7 +793,8 @@
+       if (heavy && this.hinted === 'heavy' && (p.load ?? 1) >= 1) this.done('heavy');
+       const gun = p.role === 'killer' ? undefined : gunOf(world, p);
+       if (gun?.loaded && this.hinted === 'load') this.done('load');
+-      const next = gun && !gun.loaded && p.powder > 0 && need('load') ? 'load' : heavy && (p.load ?? 1) < 1 && need('heavy') ? 'heavy' : things && need('throw') ? 'throw'
++      if (p.grip === AIMS) this.done('aim');
++      const next = gun && !gun.loaded && p.powder > 0 && need('load') ? 'load' : gun?.loaded && !this.touch && need('aim') ? 'aim' : heavy && (p.load ?? 1) < 1 && need('heavy') ? 'heavy' : things && need('throw') ? 'throw'
+         : (p.role === 'killer' ? (['run', 'map'] as const) : (['run', 'map', 'lamp'] as const)).find(need);
+       // One thing at a time: a hint waits for the prompt and the totem, and for a while after the last hint.
+       const sign = !!$('prompt').firstElementChild || signs();
+@@ -815,6 +817,7 @@
+           throw: `${capFor('Click')}${pic('toss')}<b>Throw</b>`,
+           heavy: `${pic('people')}<b>Together</b>`,
+           load: `${pic('musket')}<b>Stand still</b>`,
++          aim: `${capsFor('Grab')}${pic('musket')}<b>Aim</b>`,
+           lamp: `${capFor('KeyL')}${pic('lantern')}<b>Light</b>`,
+         }[which];
+       }
+--- a/src/input.ts
++++ b/src/input.ts
+@@ -25,7 +25,11 @@
+   get first(): boolean { return settings.first; }
+   set first(on: boolean) { choose('first', on); }
+   /** How far the view turns for a move of the mouse, the stick or a finger. 1 is normal. */
+-  get sense(): number { return this.touch ? settings.finger : settings.look; }
++  get sense(): number { return (this.touch ? settings.finger : settings.look) * this.slow; }
++  /** Less than 1 while you aim (render/camera.ts). */
++  slow = 1;
++  /** The musket is in your hands: holding on aims it, and letting go throws nothing. */
++  armed = false;
+   private lastMove = 0;
+   private lastTime = 0;
+   private down = new Set<string>();
+@@ -343,7 +347,7 @@
+     }
+     this.emote = 0;
+     // Pausing puts down what you hold, instead of throwing it.
+-    if (!this.active && this.holding) input.drop = true;
++    if (!this.active && this.holding && !this.armed) input.drop = true;
+     this.holding = input.grab;
+     this.taps.clear();
+     if (this.twice) this.taps.add('Space');
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -18,6 +18,7 @@
+ import { Hunter } from './render/hunter';
+ import { Interact } from './render/interact';
+ import { Aiming } from './render/aiming';
++import { gunOf } from './sim/musket';
+ import { heard } from './render/motion';
+ import { Stage } from './render/stage';
+ import { PLAIN, SOFT, ULTRA, quality } from './render/quality';
+@@ -646,6 +647,8 @@
+     const eye = controls.first ? { yaw: 0, pitch: 0 } : controls.lead;
+     const aim = aiming.update(seen.signs, me, controls.yaw + eye.yaw, controls.pitch + eye.pitch, session instanceof GuestSession ? Math.min(0.4, (session.trip + session.delay) / 1000) : 0);
+     hud.sure = aim.sure;
++    controls.armed = !!world.players[me] && world.players[me].role !== 'killer' && !!gunOf(world, world.players[me]);
++    controls.slow = view.eye.slow;
+     hud.pushes = controls.pushes;
+     interact.lead = aim.spot;
+     // Weak machines: signs and ears take turns, each every other picture.
+--- a/src/net/session.ts
++++ b/src/net/session.ts
+@@ -7,7 +7,7 @@
+ import { canTouch, dragged, jostle } from '../sim/move';
+ import { STRIKE, Stride, mayStrike } from '../sim/prowl';
+ import { looseSolids, type TwistName } from '../sim/twists';
+-import { light } from '../sim/musket';
++import { light, raise } from '../sim/musket';
+ import type { Chapter, ChapterCard } from '../sim/school/chapter';
+ import { ride } from '../sim/shoulder';
+ import type { Tape } from '../reel/tape';
+@@ -614,6 +614,7 @@
+     if (self.snared > 0) self.stun = Math.max(self.stun, Math.min(self.snared, 0.15));
+     const input = unpackInput(keys);
+     movePlayer(self, input, TICK, bloodMoon, phase !== 'play' || (self.role === 'killer' && killerWait > KILLER_WAIT));
++    raise(this.newest, self, input);
+     light(this.newest, self, input);
+     this.stride.step(this.newest, self, input.act, keys[0]);
+     // What others do to me, as far as I can see them: pulling me along, or being in the way. They themselves stay where they are.
+--- a/src/render/aiming.ts
++++ b/src/render/aiming.ts
+@@ -2,8 +2,8 @@
+  * Would it hit if I let go now? And where to aim at somebody who runs? Only drawn: nothing here moves a coconut or a ball.
+  * The flight is that of `launch` in game.ts, as physics.ts lets things fall. He is taken to run on as he runs.
+  */
+-import { KNEEL, RANGE, WAKES, flight, gunOf } from '../sim/musket';
+-import { angleBetween, heightOf, radiusOf } from '../sim/move';
++import { KNEEL, RANGE, SPREAD, WAKES, flight, gunOf } from '../sim/musket';
++import { AIMS, angleBetween, heightOf, radiusOf } from '../sim/move';
+ import { clearLine, dist, landHeight } from '../sim/island';
+ import type { Player, World } from '../sim/game';
+ 
+@@ -95,6 +95,8 @@
+   if (on <= 0) return false;
+   const far = on / max(0.2, dx * dx + dz * dz);
+   const [x, y, z] = [from.x + dx * far, from.y + dy * far, from.z + dz * far];
+-  if (sqrt((x - k.x) ** 2 + (z - k.z) ** 2) > radiusOf(k) + 0.1 || y < k.y || y > k.y + heightOf(k)) return false;
++  // From the hip only where it cannot miss.
++  const loose = p.grip === AIMS ? 0 : SPREAD * far;
++  if (sqrt((x - k.x) ** 2 + (z - k.z) ** 2) + loose > radiusOf(k) + 0.1 || y < k.y || y > k.y + heightOf(k)) return false;
+   return flight(from, { x, y, z }) >= far - radiusOf(k) - 0.2;
+ }
+--- a/src/render/buildings.ts
++++ b/src/render/buildings.ts
+@@ -7,7 +7,7 @@
+ import { bridge } from './bridges';
+ import { CANVAS, GLOW, IRON, PLANKS, PLASTER, SMOOTH, STONE } from './patterns';
+ import { fern, tree } from './plants';
+-import { chapelRooms, hospitalRooms, oldHotel, templeRooms } from './interiors';
++import { chapelRooms, closedWard, hospitalRooms, loftRoom, oldHotel, templeRooms } from './interiors';
+ 
+ const DARK = '#3f2f22';
+ const OAK = '#6b4c33';
+@@ -89,7 +89,7 @@
+       const tall = b.hy - 0.5;
+       const side = b.hz > b.hx;
+       // Often at the top or low down, where the wet gets in.
+-      const [x, y] = [c.rand(-1, 1) * Math.max(0, free - r), c.pick([tall - 0.35, tall - 0.2, c.rand(1.35 - b.y, tall - 0.6)])];
++      const [x, y] = [c.rand(-1, 1) * Math.max(0, free - r), c.pick([tall - 0.35, tall - 0.2, c.rand(Math.max(1.35 - b.y, 0.75 - b.hy), tall - 0.6)])];
+       const cut = walls.some((o) => {
+         const [out, run] = side ? [o.x - b.x, b.z - o.z] : [o.z - b.z, o.x - b.x];
+         const [far, half] = side ? [o.hx, o.hz] : [o.hz, o.hx];
+@@ -332,15 +332,37 @@
+   for (const s of [-1, 1]) c.beam([s * (w / 2 - 0.04), y - 0.62, 0.15], [s * (w / 2 - 0.04), y - 0.46, 1.06], 0.05, 0.05, { color: METAL, pattern: IRON });
+ }
+ 
++/** A door and not a window, on whichever floor. */
++const tallGap = (g: Gap) => g.y1 - g.y0 > 2.3;
++
++/** The boards between two storeys. They have shrunk: whoever is below sees light and feet between them. */
++function loftFloor(c: Clay, b: Block, balcony: boolean): void {
++  const row = 0.34;
++  for (let x = Math.ceil((b.x - b.hx + 0.2) / 1.3) * 1.3; x < b.x + b.hx - 0.1; x += 1.3) c.box([x, b.y - 0.19, b.z], [0.14, 0.2, b.hz * 2], { color: DARK, rough: 0.01 });
++  for (let z = Math.floor((b.z - b.hz) / row) * row; z < b.z + b.hz - 0.03; z += row) {
++    const [from, to] = [Math.max(z, b.z - b.hz) + 0.022, Math.min(z + row, b.z + b.hz) - 0.022];
++    if (to - from < 0.05) continue;
++    const cut = b.hx > 1.4 ? c.rand(-0.4, 0.4) * b.hx : b.hx;
++    for (const [l, r] of [[-b.hx, cut], [cut, b.hx]]) if (r - l > 0.05) c.box([b.x + (l + r) / 2, b.y + 0.06 + c.rand(-0.006, 0.006), (from + to) / 2], [r - l - 0.012, 0.11, to - from], { color: balcony ? '#7a5b3f' : '#87664a', bevel: 0.02, rough: 0.008, vary: 0.16 });
++  }
++}
++
+ function hut(c: Clay, spot: Spot, slab: Block, top: Roof | undefined): void {
+   const village = spot.kind === 'Fishing Village';
+   const wall = spot.blocks.find(isWall)!.color;
+   const paint = village ? [faded(wall, 0.95, 0.78), faded(wall, 0.85, 0.68), faded(wall, 0.8, 0.86), '#75583e'] : [faded(wall, 0.6, 0.72), faded(wall, 0.55, 0.64), faded(wall, 0.5, 0.78), '#75583e'];
+   footing(c, slab, '#7b5c40');
+   let porch: Block | undefined;
++  const upper = spot.gaps.some((g) => g.y0 > 3);
+   for (const b of spot.blocks) {
+     if (b === slab) continue;
+     if (isWall(b)) boards(c, b, paint);
++    else if (upper && Math.abs(b.hy - 0.12) < 0.001 && b.y > 3) loftFloor(c, b, b.z > slab.hz);
++    else if (upper && b.hx < 0.3 && Math.abs(b.hz - 1.02) < 0.01) {
++      // A step: boards down to the ground under a worn tread.
++      c.box([b.x, b.y - 0.04, b.z], [b.hx * 2 - 0.05, b.hy * 2 - 0.08, b.hz * 2 - 0.02], { color: '#5d4330', vary: 0.12, bevel: 0.012 });
++      c.box([b.x + 0.03, b.y + b.hy - 0.035, b.z], [b.hx * 2 + 0.04, 0.07, b.hz * 2 + 0.05], { color: '#8a6848', vary: 0.15, bevel: 0.02, rough: 0.008 });
++    }
+     else if (Math.abs(b.hx - 0.21) < 0.01 && Math.abs(b.hz - 0.21) < 0.01) {
+       c.box([b.x, b.y + 0.05, b.z], [0.47, b.hy * 2 + 0.2, 0.47], { color: FRAME, bevel: 0.12, rough: 0.02, taper: 0.94, turn: [c.rand(-0.012, 0.012), 0, c.rand(-0.012, 0.012)] });
+       for (const y of [0.55, 2.7]) c.box([b.x, y + c.rand(-0.1, 0.1), b.z], [0.52, 0.13, 0.52], { color: '#8d7850', pattern: CANVAS, bevel: 0.05 });
+@@ -357,7 +379,9 @@
+   const gaps = spot.gaps;
+   for (const g of gaps) facing(c, g, slab, (outside, room) => {
+     const door = g.y0 < 0.1;
+-    frame(c, g, FRAME, door ? { thick: 0.26, deep: 0.5 } : {});
++    frame(c, g, FRAME, door || tallGap(g) ? { thick: 0.26, deep: 0.5 } : {});
++    // The way out to the balcony has lost its door.
++    if (!door && tallGap(g)) return;
+     if (door) {
+       // The door hangs open against the wall.
+       const s = c.chance(0.5) ? -1 : 1;
+@@ -420,6 +444,7 @@
+     });
+   }
+   if (village) c.part(1, () => seaside(c, w, d, porch ? porch.x : 0));
++  if (upper) loftRoom(c);
+   // Weeds and moss round the foot.
+   for (let i = 0; i < 4; i++) {
+     const s = c.chance(0.5) ? 1 : -1;
+@@ -689,11 +714,31 @@
+   }, Math.round(high * 52), 0.24);
+ }
+ 
++/** The edge of the roof, broken at one corner, and what stands on it. */
++function* flatRoof(c: Clay, hx: number, hz: number, y: number, teal: string, white: string): Generator<void, void> {
++  for (const s of [-1, 1]) {
++    // The edge of the roof has come apart, and one corner is gone.
++    const run = (long: number, put: (at: number, l: number) => void) => { for (let q = -long / 2; q < long / 2 - 0.3;) { const l = Math.min(long / 2 - q, c.rand(1.7, 3.6)); if (!c.chance(0.12)) put(q + l / 2, l - 0.04); q += l; } };
++    run(hx * 2 + 0.12, (q, l) => { if (s > 0 && q > hx - 1.9) return; c.box([q, y + 0.2 + c.rand(-0.05, 0.03), s * (hz - 0.14)], [l, 0.5, 0.36], { color: teal, pattern: PLASTER, bevel: 0.11, rough: 0.012, turn: [c.rand(-0.08, 0.08), 0, c.rand(-0.022, 0.022)] }); });
++    run(hz * 2 - 0.4, (q, l) => { if ((s > 0 && q > hz - 1.8) || (s < 0 && Math.abs(q - 3.7) < 1.1 + l / 2)) return; c.box([s * (hx - 0.14), y + 0.2 + c.rand(-0.05, 0.03), q], [0.36, 0.5, l], { color: teal, pattern: PLASTER, bevel: 0.11, rough: 0.012, turn: [c.rand(-0.022, 0.022), 0, c.rand(-0.08, 0.08)] }); });
++  }
++  for (let i = 0; i < 7; i++) c.box([hx - c.rand(0.1, 1.6), y + c.rand(0.02, 0.2), hz - c.rand(0.1, 1.2)], [c.rand(0.3, 0.6), 0.28, c.rand(0.3, 0.5)], { color: i % 3 ? '#80584a' : white, pattern: PLASTER, bevel: 0.07, turn: [c.rand(-0.4, 0.4), c.rand(0, 3), c.rand(-0.4, 0.4)] });
++  for (let i = 0; i < 4; i++) c.tube([[hx - 0.3 - i * 0.36, y - 0.1, hz - 0.25], [hx - 0.28 - i * 0.36, y + 0.45, hz - 0.2], [hx - 0.2 - i * 0.33, y + c.rand(0.6, 0.95), hz + c.rand(-0.1, 0.35)]], 0.03, { color: '#5a3a2c', pattern: IRON, sides: 5, steps: 5 });
++  for (let i = 0; i < 8; i++) c.box([hx + c.rand(-1.4, 0.7), c.rand(0.02, 0.18), hz + c.rand(0.1, 0.9)], [c.rand(0.25, 0.6), 0.3, c.rand(0.25, 0.5)], { color: i % 3 ? '#80584a' : white, pattern: PLASTER, bevel: 0.07, turn: [c.rand(-0.4, 0.4), c.rand(0, 3), c.rand(-0.4, 0.4)] });
++  // A water tank and a vent on the roof.
++  c.lathe([5.4, y + 0.75, -2], [[0, 0], [1.15, 0], [1.2, 0.1], [1.2, 1.5], [1.25, 1.55], [0.1, 2.15], [0, 2.15]], 14, { color: '#75604b', pattern: PLANKS });
++  for (const h of [0.95, 1.95]) c.lathe([5.4, y + h, -2], [[1.2, 0], [1.26, 0.05], [1.2, 0.1]], 14, { color: METAL, pattern: IRON });
++  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) c.beam([5.4 + sx * 0.95, y - 0.1, -2 + sz * 0.95], [5.4 + sx * 0.7, y + 0.8, -2 + sz * 0.7], 0.18, 0.18, { color: OAK });
++  c.box([7.4, y + 0.4, 3.2], [1.4, 0.8, 1.1], { color: '#6c716d', pattern: IRON, bevel: 0.08 });
++  yield;
++}
++
+ function* hospital(c: Clay, spot: Spot, slab: Block): Generator<void, void> {
+   const [white, teal, trim] = ['#a3a99f', '#527a76', '#7d8a84'];
+   const [w, d] = [slab.hx - 0.4, slab.hz - 0.4];
+   footing(c, slab, '#7b7a6d', '#81827c', '#6f736c');
+   let cross = false;
++  let roofed = false;
+   yield;
+   for (const b of spot.blocks) {
+     yield;
+@@ -712,7 +757,7 @@
+       if (cross) continue;
+       cross = true;
+       // The big red cross still works.
+-      c.at([b.x, 5.75, b.z + 0.1], [0, 0, -0.05], () => {
++      c.at([b.x, 5.95, b.z + 0.5], [0, 0, -0.05], () => {
+         c.at([0, 0, 0], [Math.PI / 2, 0, 0], () => {
+           c.lathe([0, -0.16, 0], [[0, 0], [1.62, 0], [1.74, 0.08], [1.74, 0.24], [1.62, 0.32], [1.5, 0.26], [0, 0.26]], 24, { color: '#7f8078', pattern: SMOOTH, light: (_u, v) => (v < 0.3 ? 0.55 : 1) });
+           c.lathe([0, 0.14, 0], [[1.5, 0], [1.66, 0.06], [1.78, 0], [1.66, -0.08]], 24, { color: '#5a6664', pattern: SMOOTH });
+@@ -721,52 +766,32 @@
+         c.box([0, 0, 0.2], [2.3, 0.72, 0.21], { color: '#ff2f28', pattern: GLOW, vary: 0, bevel: 0.07 });
+         // The back: a frame of iron.
+         for (let i = 0; i < 3; i++) c.box([0, 0, -0.22], [3.1, 0.14, 0.12], { turn: [0, 0, (i * Math.PI) / 3], color: METAL, pattern: IRON });
+-        for (const s of [-1, 1]) c.beam([s * 0.9, -1.1, -0.1], [s * 1.1, -1.95, -1.1], 0.14, 0.14, { color: METAL, pattern: IRON });
+-        for (const s of [-1, 1]) c.beam([s * 0.7, -1.3, 0], [s * 0.8, -1.95, 0], 0.18, 0.18, { color: METAL, pattern: IRON });
++        for (const s of [-1, 1]) for (const y of [-1, 0.7]) c.beam([s * 0.9, y, -0.1], [s * 0.9, y, -0.42], 0.14, 0.14, { color: METAL, pattern: IRON });
+       });
+-    } else if (b.y > 4 && bh > 2) {
+-      // The floor above the entrance.
+-      const y = b.y - b.hy;
++    } else if (b.y > 6 && bw > 8) {
++      // The roof of the closed ward.
+       const top = b.y + b.hy;
+-      plaster(c, { ...b, hy: b.hy - 0.01 }, white, '#80584a', 9);
+-      for (const x of [-1, 1]) for (const z of [-1, 1]) for (let i = 0; i < 4; i++) c.box([b.x + x * b.hx, y + 0.32 + i * 0.6, b.z + z * b.hz], [i % 2 ? 0.44 : 0.62, 0.56, i % 2 ? 0.62 : 0.44], { color: '#8b938c', pattern: PLASTER, bevel: 0.09, vary: 0.06 });
+-      // A broken wall round the top, higher over the cross.
++      c.box([b.x, b.y, b.z], [bw, bh, bd], { color: trim, pattern: PLASTER, bevel: 0.06 });
++      for (const x of [-1, 1]) for (const z of [-1, 1]) for (let i = 0; i < 5; i++) c.box([b.x + x * (b.hx - 0.25), 4.15 + i * 0.58, b.z + z * (b.hz - 0.25)], [i % 2 ? 0.44 : 0.6, 0.55, i % 2 ? 0.6 : 0.44], { color: '#8b938c', pattern: PLASTER, bevel: 0.09, vary: 0.06 });
++      // A broken wall round the top.
+       for (const s of [-1, 1]) {
+-        c.box([b.x, top + 0.02, b.z + s * b.hz], [bw + 0.4, 0.26, 0.5], { color: teal, pattern: PLASTER, bevel: 0.09 });
+-        c.box([b.x + s * b.hx, top + 0.02, b.z], [0.5, 0.26, bd - 0.3], { color: teal, pattern: PLASTER, bevel: 0.09 });
+-        for (const [x, l, h] of s > 0 ? [[-2.6, 1.2, 0.5], [0, 3.1, 0.75], [2.75, 1, 0.38]] : [[-2.2, 2, 0.42], [1.2, 1.5, 0.5]]) c.box([b.x + x, top + 0.1 + h / 2, b.z + s * (b.hz - 0.02)], [l, h, 0.36], { color: white, pattern: PLASTER, bevel: 0.12, rough: 0.05 });
+-        c.box([b.x + s * (b.hx - 0.02), top + 0.35, b.z + s * 0.9], [0.36, 0.5, 2.4], { color: white, pattern: PLASTER, bevel: 0.12, rough: 0.05 });
++        c.box([b.x, top + 0.02, b.z + s * (b.hz - 0.1)], [bw + 0.2, 0.26, 0.5], { color: teal, pattern: PLASTER, bevel: 0.09 });
++        c.box([b.x + s * (b.hx - 0.1), top + 0.02, b.z], [0.5, 0.26, bd - 0.3], { color: teal, pattern: PLASTER, bevel: 0.09 });
++        for (const [x, l, h] of s > 0 ? [[-4.6, 2, 0.5], [2.6, 1.6, 0.5], [4.7, 1.2, 0.34]] : [[-3.9, 2.6, 0.42], [0.4, 1.5, 0.5], [3.8, 2.2, 0.36]]) c.box([b.x + x, top + 0.1 + h / 2, b.z + s * (b.hz - 0.12)], [l, h, 0.36], { color: white, pattern: PLASTER, bevel: 0.12, rough: 0.05 });
++        for (const [z, l, h] of s > 0 ? [[-3.4, 2.2, 0.5], [2, 3, 0.4]] : [[-1.2, 3.4, 0.5], [4, 1.6, 0.36]]) c.box([b.x + s * (b.hx - 0.12), top + 0.1 + h / 2, z], [0.36, h, l], { color: white, pattern: PLASTER, bevel: 0.12, rough: 0.05 });
+       }
+-      for (const [turn, x, on] of [[0, -2.55, 1], [0, 2.55, 0], [Math.PI, 1.5, 1], [Math.PI, -1.5, 0], [Math.PI / 2, 0, 0], [-Math.PI / 2, 0.8, 1]]) c.at([b.x, b.y - 0.05, b.z], turn, () => {
+-        const out = (turn === 0 || turn === Math.PI ? b.hz : b.hx) + 0.02;
+-        const g = { x: 0, z: 0, side: false, y0: -0.6, y1: 0.6, width: 1 };
+-        c.at([x, 0, out], 0, () => {
+-          c.box([0, 0, 0], [1, 1.2, 0.05], on ? { color: '#86a890', pattern: GLOW, vary: 0 } : { color: '#14181a', pattern: SMOOTH });
+-          for (const y1 of [0]) c.box([0, y1, 0.05], [1, 0.07, 0.06], { color: trim, pattern: PLASTER });
+-          c.box([0, 0, 0.05], [0.07, 1.2, 0.06], { color: trim, pattern: PLASTER });
+-          frame(c, g, trim, { deep: 0.3, thick: 0.18 });
+-          if (!on) c.box([0, 0.1, 0.16], [1.5, 0.2, 0.06], { color: '#7d6348', bevel: 0.025, rough: 0.02, turn: [0, 0, c.rand(-0.35, 0.35)] });
+-        });
+-      });
+-      c.moss([b.x - b.hx, top + 0.16, b.z + b.hz + 0.2], [b.x - 1.2, top + 0.16, b.z + b.hz + 0.2], 0.16, 0.8);
+-      c.moss([b.x + b.hx + 0.2, top + 0.16, b.z - 2.4], [b.x + b.hx + 0.2, top + 0.16, b.z + 1.2], 0.16, 1);
+-    } else if (bw > 15) {
+-      const y = b.y + b.hy;
+-      c.box([b.x, b.y, b.z], [bw, bh, bd], { color: trim, pattern: PLASTER, bevel: 0.08 });
+-      for (const s of [-1, 1]) {
+-        // The edge of the roof has come apart, and one corner is gone.
+-        const run = (long: number, put: (at: number, l: number) => void) => { for (let q = -long / 2; q < long / 2 - 0.3;) { const l = Math.min(long / 2 - q, c.rand(1.7, 3.6)); if (!c.chance(0.12)) put(q + l / 2, l - 0.04); q += l; } };
+-        run(bw + 0.12, (q, l) => { if (s > 0 && q > b.hx - 1.9) return; c.box([q, y + 0.2 + c.rand(-0.05, 0.03), s * (b.hz - 0.14)], [l, 0.5, 0.36], { color: teal, pattern: PLASTER, bevel: 0.11, rough: 0.012, turn: [c.rand(-0.08, 0.08), 0, c.rand(-0.022, 0.022)] }); });
+-        run(bd - 0.4, (q, l) => { if (s > 0 && q > b.hz - 1.8) return; c.box([s * (b.hx - 0.14), y + 0.2 + c.rand(-0.05, 0.03), q], [0.36, 0.5, l], { color: teal, pattern: PLASTER, bevel: 0.11, rough: 0.012, turn: [c.rand(-0.022, 0.022), 0, c.rand(-0.08, 0.08)] }); });
+-      }
+-      for (let i = 0; i < 7; i++) c.box([b.hx - c.rand(0.1, 1.6), y + c.rand(0.02, 0.2), b.hz - c.rand(0.1, 1.2)], [c.rand(0.3, 0.6), 0.28, c.rand(0.3, 0.5)], { color: i % 3 ? '#80584a' : white, pattern: PLASTER, bevel: 0.07, turn: [c.rand(-0.4, 0.4), c.rand(0, 3), c.rand(-0.4, 0.4)] });
+-      for (let i = 0; i < 4; i++) c.tube([[b.hx - 0.3 - i * 0.36, y - 0.1, b.hz - 0.25], [b.hx - 0.28 - i * 0.36, y + 0.45, b.hz - 0.2], [b.hx - 0.2 - i * 0.33, y + c.rand(0.6, 0.95), b.hz + c.rand(-0.1, 0.35)]], 0.03, { color: '#5a3a2c', pattern: IRON, sides: 5, steps: 5 });
+-      for (let i = 0; i < 8; i++) c.box([b.hx + c.rand(-1.4, 0.7), c.rand(0.02, 0.18), b.hz + c.rand(0.1, 0.9)], [c.rand(0.25, 0.6), 0.3, c.rand(0.25, 0.5)], { color: i % 3 ? '#80584a' : white, pattern: PLASTER, bevel: 0.07, turn: [c.rand(-0.4, 0.4), c.rand(0, 3), c.rand(-0.4, 0.4)] });
+-      // A water tank and a vent on the roof.
+-      c.lathe([5.4, y + 0.75, -2], [[0, 0], [1.15, 0], [1.2, 0.1], [1.2, 1.5], [1.25, 1.55], [0.1, 2.15], [0, 2.15]], 14, { color: '#75604b', pattern: PLANKS });
+-      for (const h of [0.95, 1.95]) c.lathe([5.4, y + h, -2], [[1.2, 0], [1.26, 0.05], [1.2, 0.1]], 14, { color: METAL, pattern: IRON });
+-      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) c.beam([5.4 + sx * 0.95, y - 0.1, -2 + sz * 0.95], [5.4 + sx * 0.7, y + 0.8, -2 + sz * 0.7], 0.18, 0.18, { color: OAK });
+-      c.box([1.4, y + 0.4, 1], [1.4, 0.8, 1.1], { color: '#6c716d', pattern: IRON, bevel: 0.08 });
++      c.moss([b.x - b.hx, top + 0.16, b.z + b.hz], [b.x - 2.8, top + 0.16, b.z + b.hz], 0.16, 0.9);
++      c.moss([b.x + b.hx, top + 0.16, b.z - 3.4], [b.x + b.hx, top + 0.16, b.z + 1.6], 0.16, 1);
++    } else if (Math.abs(b.hy - 0.175) < 0.001 && b.y > 3 && b.y < 4) {
++      // A piece of the floor between the storeys.
++      c.box([b.x, b.y, b.z], [bw, bh, bd], { color: trim, pattern: PLASTER, bevel: 0.004, vary: 0 });
++      if (roofed) continue;
++      roofed = true;
++      yield* flatRoof(c, w + 0.25, d + 0.25, b.y + b.hy, teal, white);
++    } else if (b.color === '#bfd6d4' && bd < 1.7 && bw < 1) {
++      // The stairs: poured, with an iron edge worn bright.
++      c.box([b.x, b.y, b.z], [bw + 0.01, bh, bd], { color: '#7c8a84', pattern: PLASTER, bevel: 0.012, vary: 0.05 });
++      c.box([b.x + b.hx - 0.03, b.y + b.hy - 0.02, b.z], [0.07, 0.05, bd + 0.02], { color: '#8d9896', pattern: SMOOTH, bevel: 0.01 });
+     } else if (b.z > slab.hz && bh < 0.6) c.stones([b.x, b.y, b.z], [bw, bh, bd], { color: '#85867f', size: 0.9 });
+     else furniture(c, b);
+   }
+@@ -775,7 +800,7 @@
+   yield;
+   for (const g of spot.gaps) facing(c, g, slab, (outside) => {
+     frame(c, g, trim, { deep: outside ? 0.5 : 0.4, thick: 0.2 });
+-    if (!outside) return;
++    if (!outside || (g.y0 > 0.5 && tallGap(g))) return;
+     if (g.y0 > 0.5) {
+       // A rag of a curtain, pushed aside.
+       c.sheet((u, v) => [-g.width / 2 + 0.05 + u * (0.42 - 0.12 * Math.sin(v * 3)), g.y1 - 0.05 - v * (1.05 - 0.2 * Math.sin(u * 9)), -0.18 + 0.05 * Math.sin(u * 14)], 6, 4, { color: '#8fa39b', pattern: CANVAS });
+@@ -792,6 +817,8 @@
+   });
+   yield;
+   hospitalRooms(c);
++  yield;
++  closedWard(c);
+   // The way in stands higher than the rest, with the cross on top.
+   const door = spot.gaps.find((g) => g.y0 < 0.1 && !g.side && g.z > d - 0.5);
+   yield;
+--- a/src/render/camera.ts
++++ b/src/render/camera.ts
+@@ -14,7 +14,7 @@
+ import { DECOR, HIDING_SPOTS, LAMPS, LOCKS, MAP, PIER_SIZE, ROOFS, SPOTS, STREAMS, clearLine, landHeight, movable, solidsAt, type Roof, type Solid } from '../sim/island';
+ import type { Player, World } from '../sim/game';
+ import { Emote } from '../sim/emotes';
+-import { canTouch, Pose, RUNS } from '../sim/move';
++import { AIMS, canTouch, Pose, RUNS } from '../sim/move';
+ import { DOT } from '../dot';
+ import { settings, swaying } from '../settings';
+ import type { Person } from './person';
+@@ -37,6 +37,8 @@
+ const FRAMES = 0.24;
+ /** Seconds from your own eyes to behind your back, or home again. */
+ const SWITCH = 0.34;
++/** Seconds until the camera is at your shoulder when you aim. How much nearer it is then, and how much narrower the view. */
++const [SIGHTS, NEARER, NARROWER] = [0.2, 0.44, 0.32];
+ 
+ const { abs, min, max, sin, cos, hypot, exp, sign } = Math;
+ const clamp = (v: number, low: number, high: number) => min(high, max(low, v));
+@@ -215,6 +217,12 @@
+   private side = 0;
+   private indoors = 0;
+   private hunted = 0;
++  /** 1 with the musket at your cheek, and that eased. */
++  private raised = 0;
++  private sight = 0;
++  private drawn = 1;
++  /** How much slower the mouse turns for it, so that the dot crosses the picture as quickly as ever (input.ts). */
++  slow = 1;
+   private intent = 0;
+   /** A clue you stand before: the camera leans in while you look at it. Set by whoever hangs it there. */
+   regard?: Regard;
+@@ -433,6 +441,8 @@
+     const fresh = hypot(this.pivot.x - p.x, this.pivot.z - p.z) > 4 || abs(this.lastY - p.y) > 5;
+     this.turn = fresh ? (outside ? 1 : 0) : clamp(this.turn + ((outside ? 1 : -1) * dt) / SWITCH, 0, 1);
+     this.back = smooth(this.turn);
++    this.raised = fresh ? 0 : clamp(this.raised + ((p.grip === AIMS ? 1 : -1) * dt) / SIGHTS, 0, 1);
++    this.sight = smooth(this.raised);
+     nearby(p.x, p.z);
+     brooks = round.brooks.filter(([a]) => abs(a.x - p.x) < 14 && abs(a.z - p.z) < 14);
+     lockers = round.lockers.filter((h) => abs(h.x - p.x) < 9 && abs(h.z - p.z) < 9)
+@@ -483,7 +493,7 @@
+     if (this.still < 1) this.tight = false;
+     this.faced = pose.yaw;
+     this.nodded = pose.pitch;
+-    const cramp = smooth(1.25 - (this.gives ? this.off : this.zoom + abs(this.side) * 0.8) / (big ? 3 : 1.7)) * (1 - 0.7 * this.indoors * (1 - FRAME.tall));
++    const cramp = smooth(1.25 - (this.gives ? this.off : this.zoom + abs(this.side) * 0.8) / (big ? 3 : 1.7)) * (1 - 0.7 * this.indoors * (1 - FRAME.tall)) * (1 - this.sight);
+     // Upright a head this near fills the picture from side to side: in a small room too it looks down over it.
+     // Lifted, the camera finds room, comes down, is squeezed again. So with you at rest it may still rise but no longer come down, and stays.
+     this.cramp = fresh || lying || p.hiding >= 0 ? 0 : this.cramp + (cramp - this.cramp) * ease(5, dt) * (cramp < this.cramp ? 1 - smooth((this.still - 1) / 0.5) : 1);
+@@ -565,11 +575,11 @@
+     // Within reach of somebody in the open it comes nearer and further out, or his own back would be all that is there.
+     this.strike = glide(this.strike, lying || hides ? 0 : smooth((4.4 - at) / 1.6) * (1 - this.indoors), 3.5);
+     const usual = big ? 4.3 : hides || lying ? 3.5 : p.status === 'ghost' ? 3.4 : 3.15;
+-    const far = max(1.15, FRAME.back * usual * (1 - 0.17 * this.indoors) * (1 - 0.24 * this.hunted) * (1 - 0.55 * this.intent) * (1 - (0.18 + 0.1 * FRAME.tall) * this.strike));
++    const far = max(1.15, FRAME.back * usual * (1 - 0.17 * this.indoors) * (1 - 0.24 * this.hunted * (1 - this.sight)) * (1 - NEARER * this.sight) * (1 - 0.55 * this.intent) * (1 - (0.18 + 0.1 * FRAME.tall) * this.strike));
+     // To the right as far as there is room.
+     const [sx, sz] = [-cos(pose.yaw), sin(pose.yaw)];
+     // Never so far aside that the dot cannot be on his prey: his body has to turn to it.
+-    const wide = hides ? 0 : lying ? 0.3 : min(prey ? 0.6 * max(at, 1.2) : 9, big ? (world.killerLook === 'clown' ? 1.7 : 1.45) * (1 + 0.45 * this.strike) : p.status === 'ghost' ? GHOST_EYE : 0.62) * clamp(0.3 + this.camera.aspect * 0.55 + (big ? 0.15 * FRAME.tall : 0), 0.5, 1) * (1 - 0.18 * this.indoors) + (big ? 0 : 0.22 * this.intent);
++    const wide = hides ? 0 : lying ? 0.3 : min(prey ? 0.6 * max(at, 1.2) : 9, big ? (world.killerLook === 'clown' ? 1.7 : 1.45) * (1 + 0.45 * this.strike) : p.status === 'ghost' ? GHOST_EYE : 0.62) * clamp(0.3 + this.camera.aspect * 0.55 + (big ? 0.15 * FRAME.tall : 0), 0.5, 1) * (1 - 0.18 * this.indoors) + (big ? 0 : 0.22 * this.intent + 0.2 * this.sight);
+     const wall = this.beside(pivot, sx, sz, max(wide, this.side), skip);
+     // Behind a wall it stays off those at your sides, or one of them would hide half the room: then it looks over your other shoulder.
+     this.away = glide(this.away, this.past, 6);
+@@ -595,6 +605,11 @@
+     SHOULDER.set(pivot.x + sx * this.side, pivot.y, pivot.z + sz * this.side);
+     const [open, hard, slope] = this.reach(SHOULDER, fx, fy, fz, far, skip);
+     if (fresh) this.zoom = open;
++    // Aiming, it goes in and out with the gun, and not at its own pace. Out no further than there is room.
++    const drawn = 1 - NEARER * this.sight, scale = drawn / this.drawn;
++    this.drawn = drawn;
++    if (scale < 1) this.zoom = max(min(this.zoom, open), this.zoom * scale);
++    else if (scale > 1) this.zoom = max(this.zoom, min(this.zoom * scale, open));
+     // In quickly, out slowly, never through a wall. Before a slope it has time, for it rises over that anyway.
+     // Beside the edge of something it has to hurry only when the line to it swings that way: when you turn, or go sideways. As you run straight
+     // past a tree nothing comes before it all at once.
+@@ -636,7 +651,7 @@
+     // The killer nods to whoever stands before him.
+     const [who, high] = prey ? [prey, prey.y + (prey.status === 'down' ? 0.3 : 0.8)] : [p, base + (p.pose === Pose.low ? 0.75 : 1.25)];
+     const under = Math.atan2(eye.y - high, max(0.15, (who.x - eye.x) * sin(pose.yaw) + (who.z - eye.z) * cos(pose.yaw)));
+-    this.duck = glide(this.duck, (big && !prey) || lying || hides || p.pose === Pose.swim || (this.near && !big) ? 0 : clamp(under - this.tilt - this.bow - this.camera.fov * 0.0052, 0, big ? 0.6 : 0.44), this.near && !big ? 2.5 : 7);
++    this.duck = glide(this.duck, (big && !prey) || lying || hides || p.pose === Pose.swim || (this.near && !big) ? 0 : clamp(under - this.tilt - this.bow - this.camera.fov * 0.0052, 0, big ? 0.6 : 0.44) * (1 - this.sight), this.near && !big ? 2.5 : 7);
+     const low = under - this.tilt - this.bow - this.duck;
+     // Where not even that helps it is better not there at all for a moment.
+     this.capped = !big && !lying && !hides && p.pose !== Pose.swim && low > this.camera.fov * (this.capped ? 0.0086 : 0.0095);
+@@ -1524,7 +1539,9 @@
+     this.rush += ((p.speed > RUNS && p.status === 'up' && sway ? 1 : 0) - this.rush) * ease(4, dt);
+     // Upright phones show little to the sides, so they get more above and below.
+     this.snug += (smooth((2.4 - this.off) / 1.1) * this.indoors - this.snug) * ease(3, dt);
+-    const fov = min(FRAME.tall ? 106 : 100, (cam.aspect < 1 ? settings.fov + 6 + (FRAME.wide + 10 * FRAME.tall * this.snug) * back * (1 - smooth(this.square)) * (1 - this.peep) + (this.apart ? 18 * smooth(this.square) : 0) : settings.fov - 12 * back) + this.rush * 4 + (this.gives ? 6 * back * this.indoors : 0));
++    const wide = min(FRAME.tall ? 106 : 100, (cam.aspect < 1 ? settings.fov + 6 + (FRAME.wide + 10 * FRAME.tall * this.snug) * back * (1 - smooth(this.square)) * (1 - this.peep) + (this.apart ? 18 * smooth(this.square) : 0) : settings.fov - 12 * back) + this.rush * 4 + (this.gives ? 6 * back * this.indoors : 0));
++    const fov = wide * (1 - NARROWER * this.sight);
++    this.slow = Math.tan((fov * Math.PI) / 360) / Math.tan((wide * Math.PI) / 360);
+     if (abs(cam.fov - fov) > 0.02) {
+       cam.fov = fov;
+       cam.updateProjectionMatrix();
+--- a/src/render/effects.ts
++++ b/src/render/effects.ts
+@@ -4,7 +4,7 @@
+ import type { Knock } from './rocking';
+ import { rowedOff } from '../sim/twists';
+ import { GONE, IN_BOAT, ON_GROUND, REACH, TRICKS, calledOff, didWin, isPart, type GameEvent, type Player, type World } from '../sim/game';
+-import { DECOR, FALLS, HIDING_SPOTS, LAVA, dist, landHeight, pavedAt } from '../sim/island';
++import { DECOR, FALLS, HIDING_SPOTS, LAVA, dist, floorHeight, landHeight, overhead, pavedAt } from '../sim/island';
+ import { HIMSELF, masked } from '../sim/gimmick';
+ import { Pose } from '../sim/move';
+ import { Particles, Shape, look, type Lamps, type Look } from './particles';
+@@ -141,6 +141,8 @@
+ const LEAF = look(Shape.leaf, '#4c6829', { life: [0.9, 1.7], size: [0.08, 0.14], gravity: 3.6, drag: 2.4, spin: 4 });
+ const CHIP = look(Shape.chip, '#b07b48', { life: [0.6, 1.1], size: [0.04, 0.085], gravity: 14, drag: 0.8, spin: 11 });
+ const SHELL = { ...CHIP, color: new THREE.Color('#7a5236') };
++/** Dust that comes down between the boards when somebody walks upstairs. */
++const SIFT = look(Shape.puff, '#b3a48c', { alpha: 0.42, life: [0.9, 1.5], size: [0.03, 0.06], grow: 3, drag: 2.2, gravity: 5 });
+ const CRUMB = look(Shape.chip, '#f0dfb8', { life: [0.5, 0.9], size: [0.02, 0.042], gravity: 9, drag: 1, spin: 9 });
+ const DROP = look(Shape.drop, '#a9d4e6', { alpha: 0.9, life: [0.45, 0.8], size: [0.01, 0.026], gravity: 14, drag: 0.35, stretch: 0.5, lit: 0.75 });
+ const FOAM = look(Shape.puff, '#d3e6ee', { alpha: 0.55, life: [0.35, 0.62], size: [0.09, 0.17], grow: 2, drag: 1.2, gravity: 9, lit: 0.85 });
+@@ -518,6 +520,7 @@
+     this.water.tick(this.dt, time, stage.camera);
+     this.burn();
+     this.mine = me;
++    this.under = world.players[me];
+     this.killing = world.players[me]?.role === 'killer';
+     // The clock stands still when it is over: nobody hangs a star over him then.
+     this.dial = world.phase === 'over' ? undefined : this.firm.update(world);
+@@ -678,6 +681,13 @@
+     // Your own steps are out of view, so throw them a little forward and keep them low.
+     const back = own ? 0.3 : 0.9;
+     for (let i = 0; i < n; i++) this.dots.spawn(dust, x + rnd(-0.07, 0.07), p.y + 0.07, z + rnd(-0.07, 0.07), -dx * back * run + rnd(-0.4, 0.4), rnd(0.25, 0.7), -dz * back * run + rnd(-0.4, 0.4), (0.55 + run * 0.55) * size, p.y);
++    const me = own ? undefined : this.under;
++    const boards = me && overhead(me, p);
++    if (boards) {
++      const floor = floorHeight(x, z, me.y + 0.5, 0.1);
++      for (let i = 0; i < (3 + run * 5) * size * MANY; i++) this.dots.spawn(SIFT, x + rnd(-0.35, 0.35), boards.y0 - 0.04, z + rnd(-0.35, 0.35), rnd(-0.1, 0.1), rnd(-0.9, -0.2), rnd(-0.1, 0.1), rnd(0.7, 1.5), floor, rnd(0, 0.12));
++      for (let i = 0; i < (1 + run * 2) * size * MANY; i++) this.dots.spawn(CRUMB, x + rnd(-0.3, 0.3), boards.y0 - 0.04, z + rnd(-0.3, 0.3), rnd(-0.2, 0.2), 0, rnd(-0.2, 0.2), 0.5, floor);
++    }
+     if (bits && run > 0.55) for (let i = 0; i < 3 * MANY; i++) this.dots.spawn(bits, x, p.y + 0.04, z, -dx * rnd(0.6, 2) + rnd(-0.6, 0.6), rnd(1.1, 2.4), -dz * rnd(0.6, 2) + rnd(-0.6, 0.6), 0.9, p.y);
+   }
+ 
+@@ -723,6 +733,8 @@
+   }
+ 
+   private mine = 0;
++  /** Whoever looks, for what falls from the ceiling. */
++  private under?: Player;
+   /** Whoever was struck last while you are dead, and when: view.ts lights them for a moment. */
+   struck = { id: -1, at: -99 };
+   /** A heart that beats over somebody who needs help, faster as time runs out. Small close by, and gone for whoever helps: they have the ring. */
+--- a/src/render/emotes.ts
++++ b/src/render/emotes.ts
+@@ -129,11 +129,19 @@
+       // The later one of the two leads. When the first is nearly done it is only two waves.
+       const t = min(this.t, other.t);
+       if (max(this.t, other.t) - t > 0.75) continue;
+-      const high = (this.f.shoulder[1] + other.f.shoulder[1]) / 2 + 0.26;
+-      this.met = { way, half: d / 2, high: clamp(high, this.f.shoulder[1] - 0.05, this.f.shoulder[1] + this.arm * 0.85), t };
++      // Under the chin, or the hands hide the laugh of whoever stands there.
++      const high = min(this.f.shoulder[1], other.f.shoulder[1]) + 0.04;
++      this.met = { way, half: d / 2, high: clamp(high, this.f.shoulder[1] - 0.15, this.f.shoulder[1] + this.arm * 0.85), t };
+       this.five = step(0.28, 0.56, t) * (1 - step(0.8, 1.05, t));
+       return;
+     }
++  }
++
++  /** What the hands say in the first counts of a dance: the one that points, then the free one. */
++  dances(p: Player): [kind: SignKind, side: number][] {
++    if (this.killer || p.lantern) return [['point', 0]];
++    const { free } = this.way;
++    return [['point', 1], ...(free === 'flex' || free === 'both' ? [[free === 'flex' ? 'thumb' : 'open', 0] as [SignKind, number]] : [])];
+   }
+ 
+   private say(side: number, kind: SignKind, ahead: [number, number, number], back: [number, number, number], curl = 0, much = 1): void {
+@@ -317,7 +325,8 @@
+       w[C.cr] -= 0.1 * sin(PI * count * 0.6 - 0.4) * on;
+     } else if (mine.legs === 'bob') w[C.hy] -= 0.03 * sin(PI * count) ** 2 * on;
+     this.jump(b, count, on);
+-    if (!p.lantern) this.other(b, 0, much, count, swing);
++    // Where the left one speaks for the picture's sake, the right one keeps out of it.
++    if (!p.lantern && !this.left) this.other(b, 0, much, count, swing);
+   }
+ 
+   /** Both feet off the ground, once a count. */
+--- a/src/render/gunpose.ts
++++ b/src/render/gunpose.ts
+@@ -1,6 +1,6 @@
+ /** How people stand with a musket: carried, aimed, loaded, and what a shot does to whoever it hits. No models here. */
+ import * as THREE from 'three';
+-import { KICKED } from '../sim/move';
++import { AIMS, KICKED } from '../sim/move';
+ import { KNEEL } from '../sim/musket';
+ import type { Player } from '../sim/game';
+ import { C, step } from './motion';
+@@ -30,11 +30,13 @@
+   hand(s: number, x: number, y: number, z: number): void;
+   handTo(s: number, x: number, y: number, z: number): void;
+ }
++/** Up at the cheek: aimed, burning, or just gone off. */
++export const atCheek = (p: { fuse: number; grip: number }) => p.grip === AIMS || p.fuse > 0 || p.fuse < -KICKED * 0.35;
+ /** What the arms do with it: aimed, rammed, across the chest, or over the shoulder on the run. Returns its name. */
+ export function gunArms(m: Arms, p: Player, n: number, run: number, time: number, bob: number): string {
+   const { want: w } = m;
+   const kick = kicked(p);
+-  if (p.fuse > 0 || p.fuse < -KICKED * 0.35) {
++  if (atCheek(p)) {
+     // Cheek on the wood, left shoulder first, one foot behind.
+     const [up, flat] = [-sin(p.tilt), cos(p.tilt)];
+     const shake = p.fuse > 0 ? 0.004 * sin(time * 47) : 0;
+@@ -65,16 +67,17 @@
+     w[C.er] = 1.3;
+     return 'gun-ram';
+   }
++  // Across the chest in both hands, clear of faces, hats, hoods and bags. Lower where they stand.
++  const low = run > 0.55 ? 0 : 0.05;
++  m.hand(1, -0.23, n - 0.44 - low + bob, 0.27);
++  m.hand(0, 0.09, n - 0.24 - low * 1.6 + bob, 0.34);
++  w[C.er] = 0.7;
++  w[C.el] = 0.4;
+   if (run > 0.55) {
+-    m.hand(1, -0.19, n - 0.33 + bob, 0.27);
+-    w[C.er] = 0.9;
++    w[C.cw] *= 0.45;
+     return 'gun-run';
+   }
+-  // Low at the hip, the barrel up past the right shoulder, where others see it from behind too.
+-  m.hand(1, -0.38, n - 0.5 + bob, 0.08);
+-  m.hand(0, -0.38, n - 0.16 + bob, 0.27);
+-  w[C.er] = 1.1;
+-  w[C.el] = 1;
++
+   return 'gun-ready';
+ }
+ 
+--- a/src/render/hunter.ts
++++ b/src/render/hunter.ts
+@@ -8,7 +8,7 @@
+ import { LEAVES } from './leaves';
+ import { face, hasIcon, icon, pic } from '../hud-icons';
+ import { type GameEvent, type KillerLook, type Player, type World, type SoundName } from '../sim/game';
+-import { clamp, dist, landHeight } from '../sim/island';
++import { clamp, dist, landHeight, storey } from '../sim/island';
+ import { LOUD, treads } from '../sim/noise';
+ import { mainOffer } from '../sim/offer';
+ import { anger, carries, upon, waking } from '../sim/prowl';
+@@ -44,7 +44,7 @@
+ /** Noises that carry this many metres are seen as well (sim/noise.ts), but for his own roar. */
+ const BANG = 40;
+ 
+-interface Heard { off: THREE.Vector3; shown: number; foot: number; way: { x: number; z: number }; x: number; z: number; walked: number; voiceIn: number }
++interface Heard { off: THREE.Vector3; shown: number; foot: number; way: { x: number; z: number }; x: number; z: number; /** The floor of an upstairs, if they are on one. */ up?: number; walked: number; voiceIn: number }
+ 
+ /** Lanterns of the others, seen by him: the mist carries them far, and they shiver when he is close. */
+ export function preyLamps(world: World, me: number, at: (i: number) => { x: number; y: number; z: number } | undefined, cam: { x: number; z: number }, time: number): Glow[] {
+@@ -166,7 +166,7 @@
+   private spot = new THREE.Vector3();
+   private where(h: Heard): THREE.Vector3 {
+     const [x, z] = [h.x + h.off.x, h.z + h.off.z];
+-    return this.spot.set(x, Math.max(0, landHeight(x, z)), z);
++    return this.spot.set(x, h.up ?? Math.max(0, landHeight(x, z)), z);
+   }
+ 
+   private listen(world: World, k: Player, dt: number, time: number, awake: boolean, deaf: boolean): void {
+@@ -203,7 +203,7 @@
+       h.shown += (want - h.shown) * (1 - Math.exp(-5 * dt));
+       const [dx, dz] = [q.x - h.x, q.z - h.z];
+       const moved = Math.hypot(dx, dz);
+-      Object.assign(h, { x: q.x, z: q.z });
++      Object.assign(h, { x: q.x, z: q.z, up: q.y - landHeight(q.x, q.z) > 2 && storey(q) ? q.y : undefined });
+       if (h.shown < 0.015 || !treads(q)) return;
+       if (moved > 0.005 && moved < 3) h.way = { x: dx / moved, z: dz / moved };
+       if (deaf && (h.walked += moved < 3 ? moved : 0) > 0.3 + 0.165 * clamp(q.speed, 1.5, 8)) { h.walked = 0; this.trod(i, runs(q) ? 1 : 0); }
+--- a/src/render/interiors.ts
++++ b/src/render/interiors.ts
+@@ -1,7 +1,7 @@
+ /** What stands and hangs in the rooms of the big houses. Walls, and whatever you can bump into, come from sim/landmarks.ts. */
+ import type { Block } from '../sim/island';
+ import type { Chunk, Clay, P3 } from './clay';
+-import { CANVAS, GLOW, IRON, PLASTER, SMOOTH } from './patterns';
++import { CANVAS, GLOW, IRON, PLANKS, PLASTER, SMOOTH } from './patterns';
+ 
+ const DARK = '#3f2f22';
+ const OAK = '#6b4c33';
+@@ -334,6 +334,65 @@
+   });
+ }
+ 
++/** The hospital's upper floor: a ward that was locked, and two places where the floor is gone. */
++export function closedWard(c: Clay): void {
++  const [mint, steel, broken] = ['#527a76', '#6f7b78', '#80584a'];
++  const up = 3.85;
++  // Iron round the stairs, worn where hands held on.
++  const iron: Chunk = { color: steel, pattern: IRON };
++  const rail = (a: P3, b: P3, n: number) => {
++    for (const y of [0.9, 0.5]) c.beam([a[0], up + y, a[2]], [b[0], up + y, b[2]], 0.055, 0.055, iron);
++    for (let i = 0; i <= n; i++) { const [x, z] = [a[0] + ((b[0] - a[0]) * i) / n, a[2] + ((b[2] - a[2]) * i) / n]; c.beam([x, up - 0.05, z], [x, up + 0.9, z], 0.05, 0.05, iron); }
++  };
++  rail([-7.1, 0, 0.25], [-2.04, 0, 0.25], 5);
++  rail([-2.04, 0, 0.25], [-2.04, 0, -1.46], 2);
++  // Where the floor fell in: a torn edge, bent iron, and the pieces on the ward below.
++  c.part(1, () => {
++    const [x0, x1, z0, z1] = [-6.4, -4, -5.5, -3.4];
++    for (let i = 0; i < 26; i++) {
++      const k = c.rand();
++      const [x, z] = i % 4 === 0 ? [x0, z0 + k * (z1 - z0)] : i % 4 === 1 ? [x1, z0 + k * (z1 - z0)] : i % 4 === 2 ? [x0 + k * (x1 - x0), z0] : [x0 + k * (x1 - x0), z1];
++      c.box([x, up - c.rand(0.12, 0.3), z], [c.rand(0.2, 0.42), c.rand(0.14, 0.26), c.rand(0.2, 0.42)], { color: i % 3 ? '#7d8a84' : broken, pattern: PLASTER, bevel: 0.05, turn: [c.rand(-0.4, 0.4), c.rand(0, 3), c.rand(-0.4, 0.4)] });
++    }
++    for (let i = 0; i < 7; i++) {
++      const s = i % 2 ? 1 : -1;
++      const [x, z] = [s > 0 ? x1 : x0, z0 + 0.25 + i * 0.27];
++      c.tube([[x + s * 0.1, up - 0.18, z], [x - s * 0.25, up - 0.2, z], [x - s * c.rand(0.35, 0.5), up - c.rand(0.45, 0.8), z + c.rand(-0.1, 0.1)]], 0.022, { color: '#5a3a2c', pattern: IRON, sides: 5, steps: 5 });
++    }
++    for (let i = 0; i < 16; i++) c.box([-5.2 + c.rand(-1, 1), 0.19, -4.5 + c.rand(-0.9, 0.9)], [c.rand(0.15, 0.45), 0.12, c.rand(0.15, 0.4)], { color: i % 3 ? '#7d8a84' : broken, pattern: PLASTER, bevel: 0.04, turn: [c.rand(-0.15, 0.15), c.rand(0, 3), c.rand(-0.15, 0.15)] });
++  });
++  // One curtain left on its rail, and the straps.
++  c.beam([-0.45, up + 2.5, -5.85], [-0.45, up + 2.5, -3.2], 0.035, 0.035, { color: steel, pattern: SMOOTH });
++  c.part(1, () => c.sheet((u, v) => [-0.45 + 0.05 * Math.sin(u * 44) * (0.5 + 0.5 * v), up + 2.48 - v * (1.95 - 0.5 * u * u) + 0.02 * Math.sin(u * 9), -5.8 + u * 1.5], 36, 3, { color: mint, pattern: CANVAS, light: (u) => 0.88 + 0.16 * Math.sin(u * 44 + 0.8) }));
++  c.part(2, () => {
++    // Somebody counted the nights on the wall between the beds.
++    for (let k = 0; k < 9; k++) for (let i = 0; i < 5; i++) c.box([-6.1 + (k % 5) * 0.42 + (i < 4 ? i * 0.07 : 0.1), up + 1.75 - Math.floor(k / 5) * 0.36, 2.56], [0.018, i < 4 ? 0.22 : 0.34, 0.006], { color: '#39443f', pattern: PLASTER, bevel: 0.001, turn: [0, 0, i < 4 ? c.rand(-0.08, 0.08) : 1.15] });
++    for (let i = 0; i < 12; i++) c.box([-2 + c.rand(-1.8, 3), up + 0.006 + i * 0.0015, 1.6 + c.rand(-0.8, 3.4)], [0.2, 0.004, 0.28], { color: PAPER, pattern: PLASTER, bevel: 0.001, turn: [0, c.rand(0, 3), 0], vary: 0.2 });
++  });
++}
++
++/** Up in the tall house of the village: a net that dries, a chest, and the hole everybody forgets once. */
++export function loftRoom(c: Clay): void {
++  const up = 3.54;
++  const wood: Chunk = { color: '#7a5b3f', bevel: 0.02, vary: 0.15 };
++  // The broken boards round the hole, and what fell.
++  c.part(1, () => {
++    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) {
++      const l = c.rand(0.12, 0.42);
++      c.box([3 + s * (1.1 - l / 2 + 0.05), up - 0.07 - (i % 3 === 0 ? 0.07 : 0), -0.33 + i * 0.35], [l, 0.09, 0.26], { ...wood, turn: [0, c.rand(-0.05, 0.05), i % 3 === 0 ? s * 0.4 : 0] });
++    }
++    for (let i = 0; i < 7; i++) c.box([3 + c.rand(-0.7, 0.7), 0.2 + i * 0.012, 0.5 + c.rand(-0.7, 0.7)], [c.rand(0.5, 1), 0.06, 0.2], { ...wood, turn: [0, c.rand(0, 3), c.rand(-0.06, 0.06)] });
++  });
++  // The rail of the stairs.
++  for (let i = 0; i < 7; i++) c.beam([-2.55 + i * 0.83, up, -1.14], [-2.55 + i * 0.83, up + 0.9, -1.14], 0.07, 0.07, wood);
++  c.part(1, () => {
++    // A net under the ceiling, with floats, and a coil of rope.
++    c.net((u, v) => [-4.2 + u * 3.6, up + 2.8 - 0.3 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI), -0.7 + v * 2.2], 12, 8, 0.025);
++    for (const [x, z] of [[-3.2, 0], [-2.4, 0.9], [-1.7, 0.2]]) c.blob([x, up + 2.62, z], [0.1, 0.1, 0.1], { color: '#a5523f', pattern: SMOOTH, lump: 0 });
++    for (let i = 0; i < 3; i++) c.tube(Array.from({ length: 9 }, (_, k) => [1 + Math.cos(k * 0.785) * (0.3 - i * 0.03), up + 0.05 + i * 0.075, 3 + Math.sin(k * 0.785) * (0.3 - i * 0.03)] as P3), 0.04, { color: '#b5a684', pattern: PLANKS, sides: 6, steps: 16 });
++  });
++}
++
+ /** The chapel: an altar with six candles, two of them lit, and behind it the room where the robes hang. One is missing. */
+ export function chapelRooms(c: Clay): void {
+   const wood: Chunk = { color: '#6a4a34', bevel: 0.025, rough: 0.006 };
+--- a/src/render/motion.ts
++++ b/src/render/motion.ts
+@@ -9,7 +9,7 @@
+ import type { FeelingName } from './faces';
+ import * as THREE from 'three';
+ import { BOAT, clamp } from '../sim/island';
+-import { PERSON, Pose, angleBetween, reach } from '../sim/move';
++import { PERSON, Pose, angleBetween, climbing, reach } from '../sim/move';
+ import { Emote } from '../sim/emotes';
+ import { reachOf, struckBy } from '../sim/prowl';
+ import type { GameEvent, Player, SoundName, World } from '../sim/game';
+@@ -18,6 +18,7 @@
+ import type { Frame } from './outfits';
+ import { Startle, banged, type Jolt } from './startle';
+ import { WAKES } from '../sim/musket';
++import { flyFor } from '../sim/balloon';
+ import { dazed, gunArms, kneel } from './gunpose';
+ import { Labour } from './toil';
+ 
+@@ -66,6 +67,11 @@
+   }
+ }
+ 
++/** A lantern from its ring to its foot, and a little air. */
++const LANTERN = 0.61;
++/** How far the arms hang off the body, in radians, where it is not the usual. */
++const OFF: Record<string, number> = { 1: 0.15, 2: 0.24, 3: 0.17 };
++
+ /** What someone feels, worked out from the whole match. */
+ export interface Mood {
+   /** 0 calm, 1 terrified. */
+@@ -85,6 +91,8 @@
+   tend?: Player;
+   /** Sits on something this high over the floor (finale.ts). */
+   bench?: number;
++  /** Goes up the boards on a trunk, and has come this far. */
++  boards?: number;
+   /** For faces.ts: the match, and how loud this person is heard speaking, 0 to 1. */
+   world?: World;
+   loud?: number;
+@@ -218,13 +226,13 @@
+ const W = { v: 0, stride: 1, duty: 2, lift: 3, crouch: 4, lean: 5, arm: 6, rest: 7, elbow: 8, hips: 9, chest: 10, hunch: 11 } as const;
+ const WAYS: Record<string, Row12[]> = {
+   people: [
+-    [0, 0.55, 0.64, 0.04, 0.012, 0, 0.08, 0.02, 0.24, 0.04, 0.07, 0.03],
+-    [1.2, 0.85, 0.6, 0.05, 0.018, 0.01, 0.22, 0.02, 0.3, 0.06, 0.13, 0.03],
+-    [2.4, 1.28, 0.4, 0.08, 0.03, 0.04, 0.28, -0.14, 0.55, 0.07, 0.15, 0.035],
++    [0, 0.55, 0.64, 0.04, 0.012, 0, 0.08, 0.0, 0.16, 0.04, 0.07, 0.03],
++    [1.2, 0.85, 0.6, 0.05, 0.018, 0.01, 0.34, 0.0, 0.2, 0.06, 0.13, 0.03],
++    [2.4, 1.28, 0.4, 0.08, 0.03, 0.04, 0.42, -0.04, 0.18, 0.07, 0.15, 0.035],
+     // A brisk walk: these legs are too short for one without air between the steps, so the body above them stays upright.
+-    [4.4, 2.3, 0.18, 0.11, 0.008, 0.065, 0.32, -0.16, 0.5, 0.1, 0.19, 0.035],
++    [4.4, 2.3, 0.18, 0.11, 0.008, 0.065, 0.46, -0.07, 0.2, 0.1, 0.19, 0.035],
+     // Flat out: longer, folded knees, elbows up.
+-    [7, 2.75, 0.175, 0.28, 0.045, 0.33, 0.56, -0.48, 1.35, 0.11, 0.26, 0.06],
++    [7, 2.75, 0.175, 0.28, 0.045, 0.33, 0.76, -0.62, 1.62, 0.11, 0.26, 0.06],
+   ],
+   // Slow, heavy, upright. Boots stay low.
+   fisherman: [
+@@ -405,8 +413,12 @@
+   get busy(): string { return this.arms; }
+   /** Both hands are on the weapon. */
+   twoHanded = false;
+-  /** Half the width of what is carried. */
++  /** Half the width of what is carried, where the hands are. */
+   girth = 0.16;
++  /** How much lower and further ahead than usual the hands hold it. `turn`: the left one that much further, the right one less. `reach`: the right one has its own place, `right`, seen from the body. */
++  readonly holds = { low: 0, ahead: 0, turn: 0, reach: false, right: new THREE.Vector3() };
++  /** A crate, keg, log or ball in both hands: the place for each hand, seen from the body in its own metres. */
++  readonly lifts = { on: false, to: [new THREE.Vector3(), new THREE.Vector3()] };
+   /** How far the belly comes out to the front. */
+   belly = 0;
+   /** From the ankle to the tip of the shoe. */
+@@ -506,8 +518,12 @@
+     for (let n = 0; n < 12; n++) this.way[n] = lerp(list[i][n], list[i + 1][n], t);
+     // Longer legs, longer steps.
+     this.way[W.stride] *= clamp((this.leg / (this.killer ? 0.37 : 0.41)) ** (this.killer ? 0.6 : 0.9), this.killer ? 0.85 : 0.74, 1.2);
+-  }
+-  static ground: (x: number, z: number, y: number) => number = (_x, _z, y) => y;
++    // Nobody keeps in step with anybody.
++    if (!this.killer) this.way[W.stride] *= 0.95 + 0.034 * (this.key.charCodeAt(0) & 3);
++  }
++  static ground: (x: number, z: number, y: number, stairs?: number) => number = (_x, _z, y) => y;
++  /** From 0 to 1: they walk on stairs. */
++  stairs = 0;
+ 
+   /** What their hands work on, and where the lantern is meanwhile. */
+   readonly labour = new Labour();
+@@ -521,6 +537,10 @@
+     this.acting = new Acting(f, key, this.killer);
+     this.g = GAITS[key] ?? PEOPLE;
+     this.seed = hash(key.length * 7 + key.charCodeAt(0));
++    this.own = [0, 1].map((s) => {
++      const luck = (n: number) => hash(this.seed * 61 + s * 7.7 + n * 3.1) - 0.5;
++      return { bend: 0.14 * luck(1), open: 0.12 * luck(2), out: OFF[key] ?? 0.13, wide: 1 + 0.3 * luck(3), late: 0.3 * luck(4), at: 40 * luck(5) };
++    });
+     this.feet = [0, 1].map(() => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, up: 0, over: 0, aside: 0, down: true, u: 1, ax: 0, az: 0, bx: 0, bz: 0, tx: 0, tz: 0, step: 0, long: 0.2, hill: 0, tilt: 0, flat: 0 }));
+     this.rag = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }));
+   }
+@@ -541,13 +561,16 @@
+   get throwing(): boolean { return this.casting || this.cast < 0.6; }
+   /** Seconds from the moment of the hit: below zero while winding up. */
+   swingTime(p: Player): number {
+-    if (p.windup > 0) return -p.windup;
+-    if (this.throwing) return this.cast;
+-    const t = this.strike;
++    const t = this.clockOf(p) - this.behind;
++    if (p.windup > 0 || this.throwing || t < 0) return t;
+     // On a body it stops for three frames, then goes through with the rest.
+     return this.struck > 8 || t > 0.2 ? t : t < 0.07 ? 0.02 + 0.1 * t : lerp(0.027, 0.2, (t - 0.07) / 0.13);
+   }
+   private struck = 9;
++  /** Where the arm was in the blow a picture ago, and by how much it is behind the rules now. */
++  private blow = 9;
++  private behind = 0;
++  private clockOf(p: Player): number { return p.windup > 0 ? -p.windup : this.throwing ? this.cast : this.strike; }
+   /** Seconds in which a shove may still show, how much of it has, and how dazed they were a picture ago. */
+   private shoved = 0;
+   private shoveX = 0;
+@@ -596,6 +619,9 @@
+     this.lastYaw = p.yaw;
+   }
+ 
++  /** Busy over their head with the balloon's burner or its rope (1), or in front of them with the radio (0.4). */
++  private tends = 0;
++
+   /** `root` is already where the body is this frame. */
+   update(p: Player, root: THREE.Object3D, mood: Mood, dt: number, time: number, first: boolean): void {
+     const { size, g, f, want } = this;
+@@ -604,6 +630,7 @@
+     const fresh = !this.body;
+     if (fresh) this.restart(p, root);
+     const loose = p.limp > 0 || (p.status === 'down' && p.heldBy >= 0);
++    const hung = (p as { hung?: number }).hung ?? 0;
+     const snared = ((p as { snared?: number }).snared ?? 0) > 0;
+ 
+     // --- Speed and push, seen from the body ---
+@@ -631,6 +658,8 @@
+     const tired = p.role !== 'killer' && p.status === 'up' ? clamp(1 - p.stamina / 45, 0, 1) : 0;
+     this.pant += (max(tired, run * 0.25) - this.pant) * ease(2.5, dt);
+     this.fear += ((mood.scared ?? 0) - this.fear) * ease(5, dt);
++const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
++    this.tends = tends ? (tends === 'call' || tends === 'mend' ? 0.4 : 1) : 0;
+ 
+     // --- What is going on ---
+     this.toss += dt;
+@@ -675,6 +704,11 @@
+     this.punch += dt;
+     this.strike += dt;
+     this.cast += dt;
++    // Friends get twenty pictures a second, and the fastest part of a blow is shorter than that. The arm goes through it all the
++    // same, only quicker.
++    const blow = this.clockOf(p);
++    this.behind = blow > this.blow && blow < this.blow + 0.2 ? max(0, blow - this.blow - 2 * dt) : 0;
++    this.blow = blow - this.behind;
+     const flatOut = p.pose === Pose.dive || p.pose === Pose.slide;
+     // Something shoved this body: it did not do that by itself. Friends see the shove spread over a few pictures: then they are
+     // dazed first, and the speed follows.
+@@ -684,7 +718,7 @@
+     this.shoveX += jx;
+     this.shoveZ += jz;
+     const at1 = jolt > 1.2 + 34 * dt;
+-    if (!fresh && !loose && p.status === 'up' && p.hiding < 0 && !flatOut && p.pose !== Pose.climb && (at1 || (this.shoved > 0 && hypot(this.shoveX, this.shoveZ) > 1.6))) {
++    if (!fresh && !loose && p.status === 'up' && p.hiding < 0 && !flatOut && !climbing(p) && (at1 || (this.shoved > 0 && hypot(this.shoveX, this.shoveZ) > 1.6))) {
+       if (!at1) [jx, jz] = [this.shoveX, this.shoveZ];
+       this.shoved = 0;
+       const jolt = hypot(jx, jz);
+@@ -717,15 +751,17 @@
+ 
+     let mode = 'ground';
+     if (loose) mode = 'loose';
++    else if (hung) mode = 'hung';
+     else if (p.status === 'ghost') mode = 'ghost';
+     else if (p.status === 'down') mode = 'crawl';
+-    else if (p.pose === Pose.climb) mode = 'climb';
++    else if (climbing(p)) mode = 'climb';
+     else if (p.pose === Pose.swim) mode = 'swim';
+     else if (p.pose === Pose.dive) mode = 'dive';
+     else if (p.pose === Pose.slide) mode = 'slide';
+     // Shot by a friend: first sits there for a moment.
+     else if (!this.killer && p.stun > 0.2 && p.grounded) mode = 'ground';
+     else if (p.pose === Pose.rise || this.upFor < RISE) mode = 'rise';
++    else if (p.pose === 98 as number && !grounded) mode = 'kick';
+     else if (!grounded && this.air > 0.03) mode = 'air';
+     Object.assign(this.at, { x: root.position.x, y: root.position.y, z: root.position.z, yaw: p.yaw });
+     this.acting.follow(p, dt, mood.world);
+@@ -743,6 +779,8 @@
+     else if (mode === 'ground' && (this.arms === 'kneel' || this.arms === 'dazed') && p.stun <= (this.killer ? 0.2 : 0.17)) this.landFeet(root, p, this.arms);
+ 
+     this.stand();
++    this.seated = false;
++    Object.assign(this.lampArm, { open: 0.1, bend: 0.2, out: 0.25 });
+     // The sea lies at 0. With the feet on the bottom they push the water before them; from swimming they rise slowly.
+     this.wade += ((mode === 'ground' ? clamp((-p.y / size - 0.12) / 0.6, 0, 1) : 0) - this.wade) * ease(8, dt);
+     this.swam = mode === 'swim' ? this.swam + dt : 0;
+@@ -766,6 +804,10 @@
+       this.bent += (this.way[W.elbow] - this.bent) * ease(this.way[W.elbow] > this.bent ? 16 : 3.4, dt);
+       const sit = this.brake.step(clamp(-pushA * (this.killer ? 0.024 : 0.02), 0, this.killer && !this.clown ? 0.08 : 0.072), dt);
+       // The hips drop and the chest goes back over them.
++      if (!this.killer) {
++        this.sway[0].step(clamp(-pushA * 0.075, -0.32, 0.32), dt);
++        this.sway[1].step(clamp(-pushS * 0.03 - this.spinning * 0.007, -0.12, 0.12), dt);
++      }
+       this.walk(p, lean - sit * (this.killer && !this.clown ? 0.6 : 2.6), roll, dip + sit + min(0.03, abs(pushS) * 0.011) + (this.killer ? 0.055 : 0.1) * this.swerve, time, ahead, side);
+       want[C.hp] += 0.14 * this.swerve * run;
+       if (this.killer) {
+@@ -809,14 +851,16 @@
+         this.prop = prop;
+       }
+     } else if (mode === 'air') this.fly(p, ahead, side, lean, roll, time);
++    else if (mode === 'hung') this.hang(p, hung, time);
+     else if (mode === 'dive' || mode === 'slide') this.dive(p, time, mode === 'slide');
+     else if (mode === 'rise') this.rise(p, mood);
+-    else if (mode === 'climb') this.climb(p);
++    else if (mode === 'climb') mood.boards === undefined ? this.climb(p) : this.boards(mood.boards / size);
++    else if (mode === 'kick') this.kick(p, root, dt);
+     else if (mode === 'swim') this.swim(p, dt, time, roll);
+     else if (mode === 'crawl') this.crawl(p, dt, speed, time, mood.world ? mood.tend : mood.look, mood.world);
+     else if (mode === 'ghost') this.ghost(ahead, side, time);
+     else if (mode === 'sit' || mode === 'dance') this.lamp(p, 0, 0);
+-    else if (mode === 'bench') this.perch(mood.bench! / size);
++    else if (mode === 'bench') this.perch(p, mood.bench! / size, time);
+     else this.flop(p, root, dt, was !== 'loose', time);
+ 
+     // --- The head ---
+@@ -876,7 +920,7 @@
+ 
+     // --- From one thing to the next without a jump ---
+     const quick = busy === 'punch' || busy === 'swing' || busy === 'cast' || busy === 'throw';
+-    if (!fresh && (mode !== was || (loose && this.rolling === 0))) this.carryOver(0, CHANNELS, mode === 'loose' ? 16 : mode === 'sit' ? 6.5 : mode === 'dive' ? 17 : was === 'loose' ? (mode === 'rise' ? 13 : 7.5) : was === 'swim' ? 5 : was === 'climb' ? 12 : mode === 'ground' && was === 'air' ? 18 : 12, was === 'swim');
++    if (!fresh && (mode !== was || (loose && this.rolling === 0))) this.carryOver(0, CHANNELS, mode === 'loose' ? 16 : mode === 'kick' ? 60 : mode === 'climb' ? 26 : mode === 'sit' ? 6.5 : mode === 'dive' ? 17 : was === 'loose' ? (mode === 'rise' ? 13 : 7.5) : was === 'swim' ? 5 : was === 'climb' ? 12 : mode === 'ground' && was === 'air' ? 18 : 12, was === 'swim');
+     else if (!fresh && busy !== this.arms) {
+       if (quick) this.carryOver(0, CHANNELS, busy === 'punch' || busy === 'throw' ? 34 : 15, true);
+       else if (busy === 'jump') this.carryOver(0, CHANNELS, 30, true);
+@@ -1078,7 +1122,8 @@
+     if (this.clown) w[C.nr] += 0.13 * sin(time * 0.4);
+ 
+     const fast = step(3.2, 4.2, this.pace);
+-    for (const s of [0, 1]) {
++    if (!this.killer) this.hangArms(p, a, m * forwards, soar, dip, pant, breath, time);
++    else for (const s of [0, 1]) {
+       const k = s ? -1 : 1;
+       // An arm swings with the other leg, a little late, and the forearm later still.
+       const swing = (lag: number) => -cos(a - lag) * k * m * forwards;
+@@ -1139,14 +1184,46 @@
+     }
+   }
+ 
++  /**
++   * The arms of a friend hang from the shoulders by their own weight: straight down in the world, however the chest leans, a little
++   * behind whatever the body does. Walking they swing against the legs, running the elbows fold and go back. No two people the same.
++   */
++  private hangArms(p: Player, a: number, m: number, soar: number, dip: number, pant: number, breath: number, time: number): void {
++    const { want: w, way, own } = this;
++    const [ahead, over] = [w[C.hp] + w[C.cp], w[C.hr] + w[C.cr]];
++    const upright = 1 - 0.85 * soar;
++    for (const s of [0, 1]) {
++      const k = s ? -1 : 1;
++      const mine = own[s];
++      const lamp = s === 1 && p.lantern;
++      // An arm swings with the other leg, a little late, and the forearm later still. The lantern holds its arm back.
++      const swing = (lag: number) => -cos(a - lag - mine.late) * k * m * mine.wide * (lamp ? 0.3 : 1);
++      const idle = (1 - min(1, abs(m))) * (0.02 * sin(time * 0.9 + mine.at) + 0.012 * breath);
++      const open = (lamp ? 0.1 * abs(m) : way[W.rest]) + mine.open + swing(0.35) * way[W.arm] + this.sway[0].x + idle + 0.8 * ahead * upright + pant * 0.6;
++      const bend = (this.bent + mine.bend) * (lamp ? 0.45 : 1) + (0.05 + way[W.elbow] * 0.16) * swing(0.8) + 0.4 * max(0, this.sway[0].x) + dip * 0.6;
++      const out = mine.out + (lamp ? 0.08 + 0.1 * min(1, abs(m)) + 0.06 * soar : 0) + 0.05 * soar + dip * 0.5 - k * (0.8 * over * upright - this.sway[1].x);
++      this.dangle(s, open, max(0.06, bend), max(0.02, out), 0.06);
++      if (lamp) Object.assign(this.lampArm, { open, bend: max(0.06, bend), out: max(0.1, out) });
++      w[s ? C.er : C.el] = 0.12 + 0.1 * soar;
++    }
++  }
++  /** How the arm with the lantern hangs now. */
++  private lampArm = { open: 0.1, bend: 0.2, out: 0.25 };
++  /** On a bench: the hands have their places. */
++  private seated = false;
++  /** Both arms on their way behind the body: ahead, and to the side. */
++  private sway = [new Spring(0, 7, 0.32), new Spring(0, 7.5, 0.32)];
++  /** How each arm of this person hangs: bent, ahead, off the body, how wide it swings and how late. */
++  private own: { bend: number; open: number; out: number; wide: number; late: number; at: number }[];
++
+   /** A hanging arm: how far it swings ahead, how much the elbow bends, how far it stands off the body. */
+-  private dangle(s: number, open: number, bend: number, out: number): void {
++  private dangle(s: number, open: number, bend: number, out: number, across = 0.2): void {
+     const { f } = this;
+     const k = s ? -1 : 1;
+     const upper = hypot(f.elbow[0] - f.shoulder[0], f.elbow[1] - f.shoulder[1], f.elbow[2] - f.shoulder[2]);
+     const fore = hypot(f.hand[0] - f.elbow[0], f.hand[1] - f.elbow[1], f.hand[2] - f.elbow[2]);
+     const [ex, ey, ez] = [f.shoulder[0] + sin(out) * upper, f.shoulder[1] - cos(out) * cos(open) * upper, f.shoulder[2] + cos(out) * sin(open) * upper];
+-    const inward = out * 0.55 - bend * 0.2;
++    const inward = out * 0.55 - bend * across;
+     this.hand(s, k * (ex + sin(inward) * fore), ey - cos(inward) * cos(open + bend) * fore, ez + cos(inward) * sin(open + bend) * fore);
+   }
+ 
+@@ -1159,6 +1236,7 @@
+     const rose = root.position.y - this.level;
+     this.level = root.position.y;
+     this.grade += ((speed > 0.45 && abs(rose) < 0.3 ? clamp(rose / (speed * size * dt), 0, 0.6) : 0) - this.grade) * ease(6, dt);
++    const ground = (x: number, z: number) => Motion.ground(x, z, root.position.y, this.stairs);
+     // Shorter steps on a hill, or the leg behind stretches.
+     this.hill += (((feet[0].hill * cos(angleBetween(p.yaw, feet[0].yaw)) + feet[1].hill * cos(angleBetween(p.yaw, feet[1].yaw))) / 2) - this.hill) * ease(8, dt);
+     // The foot also lands further ahead and leaves sooner, or the hips have to sink to reach it.
+@@ -1196,7 +1274,7 @@
+     // Heavy boots and long shoes tip less.
+     const flick = this.clown ? 0.5 : this.killer ? 0.66 : lerp(0.66, 1, step(4.8, 6.5, this.pace));
+     const { braced, stoops } = this.labour;
+-    const kneel = p.hold > 0 && p.role !== 'killer' && !stoops;
++    const kneel = p.hold > 0 && p.role !== 'killer' && !stoops && !this.tends;
+     // Nobody stands with both feet in line for long: now and then one of them finds a new place.
+     const turnOut = moving || kneel || braced || this.fear > 0.3 ? 0 : 1;
+     this.rest += dt * (this.killer ? 0.1 : 0.2);
+@@ -1254,8 +1332,8 @@
+         // Nobody kicks into the next step: a bit further back, or up onto it.
+         if (moving && u < 0.75) {
+           const toe = this.tip * size;
+-          const base = Motion.ground(gx, gz, root.position.y);
+-          const into = (d: number) => Motion.ground(gx + sin(o.yaw) * d, gz + cos(o.yaw) * d, root.position.y) - base > 0.1;
++          const base = ground(gx, gz);
++          const into = (d: number) => ground(gx + sin(o.yaw) * d, gz + cos(o.yaw) * d) - base > 0.1;
+           let to = 0;
+           if (into(toe)) {
+             let from = 0;
+@@ -1314,25 +1392,25 @@
+         o.yaw += angleBetween(o.yaw, p.yaw + early + clamp(this.spinning * 0.09, -0.6, 0.6) * (this.killer ? this.flow : 1) + k * g.toes * (1 - 0.4 * run)) * ease((moving ? 4 + 30 * u : 24) * step(0.06, 0.3, u) * (1 - step(0.8, 0.95, u)), dt);
+         // Along a hill it rises as it goes, not after. Up a step it rises before it gets there.
+         o.y += Math.tan(o.hill) * ((o.x - wasX) * sin(o.yaw) + (o.z - wasZ) * cos(o.yaw));
+-        const here = Motion.ground(o.x, o.z, root.position.y);
++        const here = ground(o.x, o.z);
+         const ahead = moving ? max(0, 1 - u) * o.long : 0;
+         const [ex, ez] = [rx + o.bx + this.vx * ahead, rz + o.bz + this.vz * ahead];
+-        const there = Motion.ground(ex, ez, root.position.y);
++        const there = ground(ex, ez);
+         let floor = there - here > 0.1 + hypot(ex - o.x, ez - o.z) * abs(sin(o.hill)) * 1.15 ? there : here;
+         // The toes go over the edge of a step, not through it.
+         if (moving && u < 0.72) {
+-          const toe = Motion.ground(o.x + sin(o.yaw) * this.tip * size, o.z + cos(o.yaw) * this.tip * size, root.position.y);
++          const toe = ground(o.x + sin(o.yaw) * this.tip * size, o.z + cos(o.yaw) * this.tip * size);
+           if (toe - here > 0.1 + this.tip * size * abs(Math.tan(o.hill)) * 1.15) floor = max(floor, toe);
+         }
+         o.y += (floor - o.y) * ease(moving ? lerp(8, 26, step(0, 0.35, u)) : 16, dt);
+         // The sole lies on a hill. Steps are flat.
+         const [ox, oz] = [sin(o.yaw) * 0.14 * size, cos(o.yaw) * 0.14 * size];
+-        const [toes, heel] = [Motion.ground(o.x + ox, o.z + oz, root.position.y) - here, here - Motion.ground(o.x - ox, o.z - oz, root.position.y)];
++        const [toes, heel] = [ground(o.x + ox, o.z + oz) - here, here - ground(o.x - ox, o.z - oz)];
+         // The edge of a step rises under one half of the sole only.
+         const edge = abs(toes - heel) > 0.05 * size + 0.5 * abs(toes + heel);
+         o.hill += ((edge ? 0 : Math.atan(clamp((toes + heel) / (0.28 * size), -0.75, 0.75))) - o.hill) * ease(24, dt);
+         const [wx2, wz2] = [cos(o.yaw) * 0.08 * size, -sin(o.yaw) * 0.08 * size];
+-        const [left3, right3] = [Motion.ground(o.x + wx2, o.z + wz2, root.position.y) - here, here - Motion.ground(o.x - wx2, o.z - wz2, root.position.y)];
++        const [left3, right3] = [ground(o.x + wx2, o.z + wz2) - here, here - ground(o.x - wx2, o.z - wz2)];
+         const rim = abs(left3 - right3) > 0.04 * size + 0.5 * abs(left3 + right3);
+         o.tilt += ((rim ? 0 : Math.atan(clamp((left3 + right3) / (0.16 * size), -0.7, 0.7))) - o.tilt) * ease(24, dt);
+       } else {
+@@ -1354,7 +1432,7 @@
+         const push = late || clamp((lp / duty - 0.5) / 0.5, 0, 1);
+         const forwards = clamp((this.vx * sy + this.vz * cy) / (speed * size + 0.2), 0, 1);
+         if (moving && (late || lp < duty + 0.1)) toe = push * push * lerp(0.5, 0.85, soar) * flick * forwards;
+-        const floor = Motion.ground(o.x, o.z, root.position.y);
++        const floor = ground(o.x, o.z);
+         o.y += (floor - o.y) * ease(30, dt);
+       }
+       if (kneel && s === 1 && o.down) toe = 0.75;
+@@ -1470,7 +1548,7 @@
+     const moving = hypot(p.vx, p.vz) > 0.45 * size;
+     for (const s of [0, 1]) {
+       const o = feet[s];
+-      o.down = was === 'air' ? (moving ? s === front : true) : heights[s] < 0.03 * size;
++      o.down = was === 'air' || was === 'kick' ? (moving ? s === front : true) : heights[s] < 0.03 * size;
+       if (o.down) { this.steps++; continue; }
+       Object.assign(o, { u: 0, ax: o.x - root.position.x, az: o.z - root.position.z, bx: o.x - root.position.x, bz: o.z - root.position.z, long: was === 'swim' ? 0.34 : 0.2 });
+     }
+@@ -1618,10 +1696,11 @@
+     w[h + 2] = V1.z;
+   }
+ 
+-  /** On a bench, hands on the knees. `high` is the top of the bench over the floor. */
+-  private perch(high: number): void {
++  /** On a bench, hands on the thighs or beside them, everybody in their own way. `high` is the top of the bench over the floor. */
++  private perch(p: Player, high: number, time: number): void {
+     const { want: w, f, leg } = this;
+     const hip = high + 0.14;
++    this.seated = true;
+     w[C.hy] = hip + f.waist - 0.06 - f.hip[1];
+     w[C.hz] = -0.03;
+     w[C.cp] += 0.12;
+@@ -1633,7 +1712,19 @@
+       w[a + 2] = leg * 0.6;
+       w[s ? C.gp : C.fp] = 0.1;
+       w[s ? C.gw : C.fw] = k * 0.2;
+-      this.handTo(s, k * (f.hip[0] + 0.05), hip + 0.1, leg * 0.48);
++      if (this.killer) { this.handTo(s, k * (f.hip[0] + 0.05), hip + 0.1, leg * 0.48); continue; }
++      // Each hand lies on its thigh, nearer to the knee or to the belly, the arm loose.
++      const kind = hash(this.seed * 23 + p.id * 1.7 + s * 5.3);
++      const [thigh, shin] = [hypot(f.knee[1] - f.hip[1], f.knee[0] - f.hip[0]), hypot(f.ankle[1] - f.knee[1], f.ankle[0] - f.knee[0])];
++      const [dy, dz] = [w[a + 1] - hip, w[a + 2] - w[C.hz]];
++      const far = min(hypot(dy, dz), (thigh + shin) * 0.998);
++      const at = (thigh * thigh - shin * shin + far * far) / (2 * far);
++      const off = Math.sqrt(max(0, thigh * thigh - at * at));
++      const [ky, kz] = [(dy * at + dz * off) / far, (dz * at - dy * off) / far];
++      const u = 0.55 + 0.4 * kind + 0.02 * sin(time * 0.7 + kind * 30);
++      if (s && p.lantern) this.handTo(s, -(f.hip[0] + 0.2), hip + 0.3, leg * 0.5);
++      else this.handTo(s, k * lerp(f.hip[0], f.ankle[0] + 0.04, u), hip + ky * u + (kz / thigh) * 0.115, w[C.hz] + kz * u - (ky / thigh) * 0.115);
++      w[s ? C.er : C.el] = 0.22;
+     }
+   }
+ 
+@@ -1648,7 +1739,7 @@
+     // Long falls get wild arms.
+     const long = clamp((-p.vy - 9) / 6, 0, 1);
+     // The foot behind pushes off, the knee in front goes up.
+-    if (this.body !== 'air') this.lead = abs(this.pose[C.fz] - this.pose[C.gz]) > 0.04 ? (this.pose[C.fz] > this.pose[C.gz] ? 0 : 1) : cos(this.cyc * TAU) > 0 ? 0 : 1;
++    if (this.body !== 'air' && this.body !== 'kick') this.lead = abs(this.pose[C.fz] - this.pose[C.gz]) > 0.04 ? (this.pose[C.fz] > this.pose[C.gz] ? 0 : 1) : cos(this.cyc * TAU) > 0 ? 0 : 1;
+     const { lead } = this;
+     const push = rising * rising;
+     w[C.hy] += 0.01 + 0.035 * push;
+@@ -1672,6 +1763,37 @@
+       w[h] = k * (f.shoulder[0] + 0.1 + 0.07 * top + 0.05 * falling + 0.12 * long);
+       w[h + 1] = f.shoulder[1] - 0.29 + (front ? 0.02 : 0.17) * push + 0.07 * top + 0.04 * falling + 0.27 * long + flap;
+       w[h + 2] = 0.1 + 0.05 * falling + swing * (front ? 0.17 : 0.24) * go * (0.5 + 0.5 * up) + flap * k;
++      w[s ? C.er : C.el] = 0.8;
++    }
++    if (this.killer) this.restWeapon();
++  }
++
++  /** Upside down by the left foot, which noose.ts holds in the air: here everything hangs upwards. A tug at the rope bends the body to it. */
++  private hang(p: Player, since: number, time: number): void {
++    const { want: w, f } = this;
++    const wild = exp(-since * 0.9);
++    const tug = this.killer ? 0 : max(0, sin(time * 6.5)) * (p.stun > 0 ? 1 : 0) * (1 - wild);
++    const kick = sin(time * (4 + 6 * wild));
++    w[C.hy] += 0.03 - 0.05 * tug;
++    w[C.hp] = 0.12 + 0.35 * tug;
++    w[C.hr] = 0.1 * kick * wild - 0.07;
++    w[C.cp] = 0.1 + 0.5 * tug - 0.25 * wild;
++    w[C.cw] = 0.16 * sin(time * 1.9);
++    w[C.np] = -0.3 + 0.2 * tug;
++    w[C.fx] = 0.1;
++    w[C.fx + 1] = f.ankle[1];
++    w[C.fz] = 0;
++    w[C.fp] = 0.7;
++    // The free leg falls over, and kicks.
++    w[C.gx] = -f.ankle[0] - 0.12 - 0.05 * kick;
++    w[C.gx + 1] = f.ankle[1] + 0.34 + 0.08 * kick;
++    w[C.gz] = 0.24 + 0.16 * kick * (0.4 + wild);
++    w[C.gp] = 0.5;
++    const high = f.shoulder[1];
++    for (const s of [0, 1]) {
++      const k = s ? -1 : 1;
++      const flail = sin(time * (3 + 9 * wild) + s * 2.4) * (0.06 + 0.16 * wild);
++      this.handTo(s, k * (0.24 + 0.12 * wild) + flail, high + 0.34 - 0.3 * tug, 0.1 + 0.18 * tug + flail);
+       w[s ? C.er : C.el] = 0.8;
+     }
+     if (this.killer) this.restWeapon();
+@@ -1833,6 +1955,91 @@
+     }
+   }
+ 
++  /** Off a wall. The foot stays where it was set until the leg is straight, then the body flies on, stretched out. */
++  private kick(p: Player, root: THREE.Object3D, dt: number): void {
++    const { want: w, f, size, off } = this;
++    const [sy, cy] = [sin(p.yaw), cos(p.yaw)];
++    if (this.body !== 'kick') {
++      // Up along it with the face to the wall, or away from it with the wall behind.
++      off.away = p.vx * sy + p.vz * cy > 0;
++      off.t = 0;
++      // Knee to the chest: from there a leg has the longest way to push.
++      const far = (off.away ? -1 : 1) * (p.role === 'killer' ? 0.42 : 0.27);
++      off.x = root.position.x + sy * far;
++      off.z = root.position.z + cy * far;
++      off.y = root.position.y + (f.hip[1] + (off.away ? 0.04 : 0.1)) * size;
++    } else off.t += dt;
++    const { away, t } = off;
++    // The other knee goes up, and that leg is the one in front from now on.
++    const s0 = 1 - this.lead;
++    const go = step(0, 0.1, t);
++    const [dx, dz] = [off.x - root.position.x, off.z - root.position.z];
++    const foot = [(dx * cy - dz * sy) / size, (off.y - root.position.y) / size, (dx * sy + dz * cy) / size];
++    w[C.hy] += lerp(-0.1, 0.03, go);
++    w[C.hz] = away ? lerp(-0.15, 0.02, go) : lerp(0.04, -0.03, go);
++    w[C.hp] = away ? lerp(0.5, 0.3, go) : lerp(0.2, -0.06, go);
++    w[C.cp] = away ? lerp(0.2, -0.2, go) : lerp(0.16, -0.16, go);
++    w[C.np] = away ? -0.1 : lerp(-0.25, -0.5, go);
++    for (const s of [0, 1]) {
++      const k = s ? -1 : 1;
++      const [a, h] = [s ? C.gx : C.fx, s ? C.rx : C.lx];
++      if (s === s0) {
++        // As far as a leg goes, and then it trails.
++        const hip = [k * f.hip[0], f.hip[1] - f.waist + w[C.hy], w[C.hz]];
++        const way = [foot[0] + k * f.ankle[0] - hip[0], foot[1] - hip[1], foot[2] - hip[2]];
++        const long = hypot(way[0], way[1], way[2]);
++        const most = min(1, (this.leg * 0.98) / long);
++        const loose = step(0.1, 0.24, t);
++        w[a] = lerp(hip[0] + way[0] * most, k * f.ankle[0], loose);
++        w[a + 1] = lerp(hip[1] + way[1] * most, f.ankle[1] + (away ? 0.12 : 0.02), loose);
++        w[a + 2] = lerp(hip[2] + way[2] * most, away ? -0.3 : -0.12, loose);
++        w[s ? C.gp : C.fp] = away ? lerp(1.35, 0.9, loose) : lerp(-1.25, 0.7, step(0.05, 0.16, t));
++      } else {
++        w[a] = k * (f.ankle[0] + 0.02);
++        w[a + 1] = f.ankle[1] + lerp(0.14, away ? 0.26 : 0.34, go);
++        w[a + 2] = lerp(0, away ? 0.2 : 0.16, go);
++        w[s ? C.gp : C.fp] = 0.25;
++      }
++      if (away) {
++        w[h] = k * (f.shoulder[0] + lerp(0.12, 0.36, go));
++        w[h + 1] = f.shoulder[1] + lerp(-0.25, 0.12, go);
++        w[h + 2] = lerp(0.05, s === s0 ? 0.14 : -0.06, go);
++      } else this.handTo(s, k * lerp(0.26, 0.19, go), lerp(f.shoulder[1] - 0.1, f.neck + 0.4, go), lerp(0.3, 0.2, go));
++      w[s ? C.er : C.el] = lerp(0.8, 0.3, go);
++    }
++  }
++  private readonly off = { away: false, t: 0, x: 0, y: 0, z: 0 };
++
++  /** Up a trunk with boards on it: hand over hand, the other foot with each hand, close to the bark. */
++  private boards(high: number): void {
++    const { want: w, f } = this;
++    // Two boards to a round, 0.47 m apart.
++    const at = high / 0.94;
++    w[C.hy] += -0.05 + 0.03 * cos(at * TAU * 2);
++    w[C.hz] = 0.02;
++    w[C.hp] = 0.1;
++    w[C.hr] = 0.1 * sin(at * TAU);
++    w[C.cr] = -0.13 * sin(at * TAU);
++    w[C.cw] = 0.12 * sin(at * TAU);
++    w[C.np] = -0.45;
++    for (const s of [0, 1]) {
++      const k = s ? -1 : 1;
++      // Holds on while the body passes, then reaches past the other hand.
++      const go = frac(at + s * 0.5);
++      const reach = go < 0.62 ? 1 - go / 0.62 : step(0.62, 1, go);
++      const off = go < 0.62 ? 0 : sin(((go - 0.62) / 0.38) * PI);
++      this.handTo(s, k * 0.17, f.neck - 0.22 + 0.5 * reach, 0.34 - 0.1 * off);
++      const foot = frac(at + s * 0.5 + 0.5);
++      const lift = foot < 0.62 ? 1 - foot / 0.62 : step(0.62, 1, foot);
++      const a = s ? C.gx : C.fx;
++      w[a] = k * (f.ankle[0] + 0.05);
++      w[a + 1] = f.ankle[1] + 0.32 * lift;
++      w[a + 2] = 0.2 - 0.12 * (foot < 0.62 ? 0 : sin(((foot - 0.62) / 0.38) * PI));
++      w[s ? C.gp : C.fp] = -0.25;
++      w[s ? C.er : C.el] = 1;
++    }
++  }
++
+   private climb(p: Player): void {
+     const { want: w, f, size } = this;
+     const edge = (p.ledge - p.y) / size;
+@@ -1847,6 +2054,13 @@
+     w[C.cw] = -0.22 * sin(up * 12);
+     w[C.np] = lerp(-0.4, 0.2, over);
+     const hold = min(edge + 0.03, f.neck + 0.36);
++    // The hands have it, the body still comes: it swings in under them until the feet are at the wall.
++    const hang = p.pose === 99 as number ? 1 - step(0, this.killer ? 0.3 : 0.15, p.poseTime) : 0;
++    const give = p.pose === 99 as number ? sin(PI * clamp(p.poseTime / (this.killer ? 0.38 : 0.17), 0, 1)) : 0;
++    w[C.hp] -= 0.3 * hang;
++    w[C.hz] += 0.03 * hang - 0.05 * give;
++    w[C.hy] -= 0.04 * give;
++    w[C.cp] += 0.2 * hang;
+     for (const s of [0, 1]) {
+       const k = s ? -1 : 1;
+       this.handTo(s, k * 0.2, max(hold, 0.02), 0.36 + 0.04 * over);
+@@ -1857,8 +2071,14 @@
+       w[a] = k * (f.ankle[0] + 0.03 + 0.05 * first);
+       w[a + 1] = f.ankle[1] + 0.08 + 0.17 * tread + 0.14 * first;
+       w[a + 2] = lerp(0.17, 0.06, tread) + 0.1 * first;
+-      w[s ? C.gp : C.fp] = lerp(-0.5, 0.2, tread) * (1 - first);
+-      w[s ? C.er : C.el] = 1;
++      w[s ? C.gp : C.fp] = lerp(-0.5, 0.2, tread) * (1 - first) + 0.7 * hang;
++      // One foot finds the wall before the other, and both give a little.
++      w[a + 1] += (0.05 + 0.05 * s) * hang + 0.1 * give;
++      w[a + 2] -= (0.36 + 0.12 * s) * hang;
++      // Toes stop at the wall, big boots too, until the knee is over it.
++      const pitch = s ? C.gp : C.fp;
++      w[a + 2] = min(w[a + 2], (this.killer ? 0.52 : 0.35) / size - this.toe * cos(w[pitch]) + 0.6 * first);
++      w[s ? C.er : C.el] = lerp(1, 0.2, max(hang, give));
+     }
+   }
+ 
+@@ -1905,12 +2125,13 @@
+       // The elbow leads the arm out of the water.
+       w[s ? C.er : C.el] = 0.9 + 0.5 * max(0, -sin(b)) * go;
+     }
+-    if (p.carry >= 0 && !this.gun) {
++    if (p.carry >= 0) {
+       // What they carry floats ahead of them between both hands. The legs do the work, and the face stays out of the water.
+       for (const i of [C.hr, C.cw, C.nr, C.nw]) w[i] *= 0.2;
+       w[C.np] -= 0.3 * go;
+       for (const s of [0, 1]) {
+-        this.hand(s, (s ? -1 : 1) * (this.girth + 0.015), lerp(f.neck - 0.1, f.neck + 0.2, go), lerp(0.36, 0.1, go));
++        // A musket lies across, out of the way of the arms.
++        this.hand(s, this.gun ? (s ? -0.2 : 0.25) : (s ? -1 : 1) * (this.girth + 0.015), lerp(f.neck - 0.1, f.neck + 0.2, go) + (this.gun && !s ? 0.06 : 0), lerp(0.36, 0.1, go));
+         w[s ? C.er : C.el] = 1;
+       }
+     }
+@@ -2460,18 +2681,27 @@
+     }
+     if (p.grip >= 0) {
+       const strain = sin(time * 5 + p.id) * 0.008;
+-      for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * (0.27 + strain), n - 0.2 + beatUp * 0.012, 0.5);
+-      w[C.hp] += -0.07 + 0.2 * run;
+-      w[C.cp] += 0.06;
++      const { lifts } = this;
+       w[C.hy] -= 0.03;
+-      w[C.el] = w[C.er] = 0.9;
++      if (lifts.on && p.grip < PERSON) {
++        // Leaning back from the weight, the hands wherever the thing is.
++        w[C.hp] -= 0.1 + 0.08 * run;
++        w[C.cp] -= 0.02 + 0.1 * run;
++        for (const s of [0, 1]) this.handTo(s, lifts.to[s].x, lifts.to[s].y, lifts.to[s].z);
++      } else {
++        w[C.hp] += -0.07 + 0.2 * run;
++        w[C.cp] += 0.06;
++        for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * (0.27 + strain), n - 0.2 + beatUp * 0.012, 0.5);
++      }
++      w[C.el] = w[C.er] = lifts.on && p.grip < PERSON ? 0.5 : 0.9;
+       return 'grip';
+     }
+     if (p.carry >= 0 && this.gun && !this.killer) return gunArms(this, p, n, run, time, beatUp * 0.014 + this.breath(time) * 0.004);
+     if (p.carry >= 0) {
+       const talk = mood.act === 'talk' ? 1 : 0;
+       const nod = talk * max(0, sin(time * 3.1)) * 0.12;
+-      for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * (this.girth + 0.015) + lead * 0.015, n - 0.29 + 0.09 * talk + beatUp * 0.03 + this.breath(time) * 0.006, 0.345 + 0.02 * talk);
++      for (const s of [0, 1]) this.hand(s, (s ? -1 : 1) * (this.girth + 0.015) + lead * 0.015, n - 0.29 - this.holds.low + 0.09 * talk + beatUp * 0.03 + this.breath(time) * 0.006, 0.345 + this.holds.ahead + (s ? -1 : 1) * this.holds.turn + 0.02 * talk);
++      if (this.holds.reach) this.handTo(1, this.holds.right.x, this.holds.right.y, this.holds.right.z);
+       // Down to it with the knees, then up with it.
+       this.labour.jerk(this);
+       const stoop = this.labour.loose < 1 ? 0 : step(0, 0.13, this.got) * (1 - step(0.16, 0.55, this.got)) * (flying ? 0 : 1 - 0.6 * run);
+@@ -2490,7 +2720,8 @@
+       w[C.hy] -= 0.02;
+       w[C.np] += talk * 0.3 + nod;
+       w[C.nr] += talk * 0.13 * sin(time * 1.1);
+-      w[C.el] = w[C.er] = 1;
++      // Elbows down at the sides, not out like wings.
++      w[C.el] = w[C.er] = 0.4;
+       return 'carry';
+     }
+     if (this.toss < 0.55) {
+@@ -2609,6 +2840,18 @@
+       return 'aid';
+     }
+     if (this.labour.now && this.labour.now.is !== 'friend') return this.labour.pose(this, p, this.under, this.killer, going, time, dt);
++    if (this.tends) {
++      // One hand up at the cord, the other on the rim.
++      const high = this.tends > 0.5;
++      const pull = sin(time * (high ? 3.1 : 9));
++      w[C.hp] += high ? -0.05 : 0.08;
++      w[C.cp] += high ? -0.1 - 0.03 * pull : 0.12;
++      // At the radio one hand cranks and the other holds the set.
++      if (high) this.handTo(0, 0.16, 1.62 + 0.04 * pull, 0.3);
++      else this.handTo(0, 0.2, 0.74 + 0.09 * pull, 0.42 + 0.08 * cos(time * 9));
++      this.handTo(1, -0.2, high ? 0.6 : 0.78, 0.42);
++      return 'help';
++    }
+     if (p.hold > 0) {
+       // On one knee, both hands busy.
+       const pull = sin(time * 5.2);
+@@ -2705,11 +2948,13 @@
+     if (!calm || (this.arms === 'scared' && fear > 0.2)) {
+       // Hardly more than breath: from behind, a body that rattles looks like a fault.
+       const shake = sin(time * 11 + p.id) * 0.003;
+-      const near = (1 - going * 0.75) * step(0.15, 0.6, fear);
++      // A little afraid the arms still hang. Only when it is close does a hand come up.
++      const near = (1 - going * 0.75) * step(0.55, 0.95, fear);
+       const h = C.lx;
+-      w[h] = lerp(w[h], 0.07, near);
+-      w[h + 1] = lerp(w[h + 1], n - 0.11 + shake, near);
+-      w[h + 2] = lerp(w[h + 2], 0.23, near);
++      // Half up before the belly, ready to ward something off, never laid on the chest.
++      w[h] = lerp(w[h], f.shoulder[0] - 0.02, near * 0.8);
++      w[h + 1] = lerp(w[h + 1], n - 0.44 + shake, near * 0.8);
++      w[h + 2] = lerp(w[h + 2], 0.24, near * 0.8);
+       // The weapon goes up: knees give, head between the shoulders, an arm over it.
+       this.cower += ((mood.duck ? 1 : 0) - this.cower) * ease(mood.duck ? 16 : 6, dt);
+       const low = this.cower;
+@@ -2725,11 +2970,11 @@
+         w[C.lz] = lerp(w[C.lz], 0.24, low);
+         w[C.el] = lerp(w[C.el], 1.3, low);
+       }
+-      if (p.lantern) this.lamp(p, lead, beatUp, 0.06 * near + shake);
++      if (p.lantern) this.lamp(p, lead, beatUp, 0.1 * near + shake);
+       else {
+-        w[C.rx] = lerp(w[C.rx], -0.09, near);
+-        w[C.ry] = lerp(w[C.ry], n - 0.17 + shake, near);
+-        w[C.rz] = lerp(w[C.rz], 0.25, near);
++        w[C.rx] = lerp(w[C.rx], -f.shoulder[0] - 0.01, near * 0.5);
++        w[C.ry] = lerp(w[C.ry], n - 0.5 + shake, near * 0.5);
++        w[C.rz] = lerp(w[C.rz], 0.16, near * 0.5);
+       }
+       return 'scared';
+     }
+@@ -2744,12 +2989,6 @@
+     const lift = first || flying || mood.posed ? 0 : this.habit(p, time, dt);
+     if (p.lantern && !first) {
+       this.lamp(p, lead, beatUp, lift);
+-      // Waiting, the arm gets tired and sinks, and sways a little.
+-      const slack = clamp(1 - abs(lift) * 9, 0, 1) * step(0.8, 1.6, this.eased);
+-      w[C.ry] -= 0.1 * slack;
+-      w[C.rz] -= (0.09 - 0.02 * sin(time * 0.9 + p.id)) * slack;
+-      w[C.rx] += 0.015 * sin(time * 1.3 + p.id * 2) * slack;
+-      w[C.er] = lerp(w[C.er], 0.6, slack);
+       return flying ? 'lampAir' : 'lamp';
+     }
+     return '';
+@@ -2877,9 +3116,9 @@
+     return what;
+   }
+ 
+-  /** What people do while they wait: look round, look at their feet, a hand on the hip, a deep breath, rock on their heels. Returns how far the lantern is lifted. */
++  /** What people do while they wait: look round, look at their feet, stand on one leg, a deep breath, rock on their heels. Returns how far the lantern is lifted. */
+   private habit(p: Player, time: number, dt: number): number {
+-    const { want: w, f } = this;
++    const { want: w } = this;
+     this.eased = clamp(this.eased + (this.going < 0.05 && p.hold <= 0 ? dt : -dt * 5), 0, 1.6);
+     this.glance = 0;
+     const calm = step(0.8, 1.6, this.eased);
+@@ -2905,8 +3144,7 @@
+     }
+     if (kind < 0.62) {
+       const h = calm * step(0.1, 0.6, u) * (1 - step(3, 3.6, u));
+-      this.hand(0, lerp(w[C.lx], this.girth + 0.07, h), lerp(w[C.ly], f.waist + 0.05, h), lerp(w[C.lz], 0.05, h) + 0.1 * sin(h * PI));
+-      w[C.el] = lerp(w[C.el], 1.25, h);
++      // On one leg, the arms hang on.
+       w[C.hx] += 0.03 * h;
+       w[C.hr] += 0.05 * h;
+       w[C.cr] -= 0.06 * h;
+@@ -2934,9 +3172,20 @@
+   /** The lantern goes in front, held steady, whatever the rest is doing. */
+   private lamp(p: Player, lead: number, beatUp: number, high = 0): void {
+     if (this.killer || !p.lantern) return;
+-    const { f, run, want: w } = this;
+-    this.hand(1, -(f.shoulder[0] + 0.12 - 0.02 * run), f.shoulder[1] - 0.22 + 0.05 * run + high + beatUp * 0.012, 0.27 + 0.03 * run + lead * 0.05);
+-    w[C.er] = 0.9;
++    const { f, size, want: w, lampArm } = this;
++    if (this.seated) return;
++    // It hangs at the side and its weight keeps the arm nearly straight. Raised, the arm goes ahead and folds a little.
++    const up = clamp(high * 5, -0.1, 1);
++    const [open, out] = [lampArm.open + up * 0.95 + lead * 0.02, lampArm.out];
++    // Whoever has short legs holds it clear of the ground.
++    const tip = w[C.hp] + w[C.cp];
++    const from = w[C.hy] + 0.12 * cos(w[C.hp]) + (f.shoulder[1] - f.waist - 0.06) * cos(tip);
++    const upper = from - cos(out) * cos(open - tip) * hypot(f.elbow[0] - f.shoulder[0], f.elbow[1] - f.shoulder[1], f.elbow[2] - f.shoulder[2]);
++    const fore = hypot(f.hand[0] - f.elbow[0], f.hand[1] - f.elbow[1], f.hand[2] - f.elbow[2]);
++    const least = Math.acos(clamp((upper - LANTERN / size) / fore, -0.2, 0.97)) - open + tip;
++    this.dangle(1, open, max(lampArm.bend + up * 0.35, least), out);
++    w[C.ry] += beatUp * 0.005;
++    w[C.er] = 0.12;
+   }
+ 
+   // --- Cloth and packs -----------------------------------------------------------------------------------------
+--- a/src/render/musket.ts
++++ b/src/render/musket.ts
+@@ -1,6 +1,6 @@
+ /** The musket in people's hands, and what comes out of it: sparks, a fat flash and white smoke that hangs there. */
+ import * as THREE from 'three';
+-import { FUSE, KICKED } from '../sim/move';
++import { AIMS, FUSE, KICKED } from '../sim/move';
+ import { RANGE, gunOf, isGun } from '../sim/musket';
+ import { dist, landHeight } from '../sim/island';
+ import type { GameEvent, Player, World } from '../sim/game';
+@@ -28,13 +28,12 @@
+     const dt = min(0.05, (now - this.last) / 1000);
+     this.last = now;
+     const [left, right] = hands;
+-    if (how === 'gun-run') DIR.set(0.06, 0.8, -0.62);
+-    else if (how === 'gun-ram') DIR.set(-0.1, 0.96, 0.26);
++    if (how === 'gun-ram') DIR.set(-0.1, 0.96, 0.26);
+     else DIR.copy(left).sub(right);
+     DIR.normalize();
+     // Lock up, or outwards where it points at the sky.
+     UP.set(0, 1, 0);
+-    if (DIR.y > 0.7) UP.set(0, 0.3, how === 'gun-run' ? 1 : -1);
++    if (DIR.y > 0.7) UP.set(0, 0.3, -1);
+     SIDE.crossVectors(UP, DIR).normalize();
+     UP.crossVectors(DIR, SIDE);
+     TURN.setFromRotationMatrix(BASIS.makeBasis(SIDE, UP, DIR));
+@@ -54,9 +53,12 @@
+ /** Through your own eyes: low on the right, up to the cheek while the fuse burns, on end while you load. */
+ export const GUN_WAY: Way = { at: [0.5, -0.5, 0.62], long: 1.02, turn: [0.0, Math.PI + 0.13, 0.04], heavy: 0.55 };
+ let raised = 0;
++/** Aimed it lies in the middle: one looks along it, and the muzzle ends just under the dot, clear of whoever stands there. */
++let sighted = 0;
+ let stood = 0;
+ export function gunWay(p: Player, dt: number): Way {
+-  raised += ((p.fuse > 0 || p.fuse < -KICKED * 0.5 ? 1 : 0) - raised) * (1 - exp(-20 * dt));
++  sighted += ((p.grip === AIMS ? 1 : 0) - sighted) * (1 - exp(-16 * dt));
++  raised += ((p.grip === AIMS || p.fuse > 0 || p.fuse < -KICKED * 0.5 ? 1 : 0) - raised) * (1 - exp(-20 * dt));
+   stood += ((p.ram > 0.25 ? 1 : 0) - stood) * (1 - exp(-9 * dt));
+   const kick = kicked(p);
+   const push = plunge(p.ram) * stood;
+@@ -64,8 +66,8 @@
+   const [pitch, yaw, roll] = GUN_WAY.turn;
+   return {
+     ...GUN_WAY,
+-    at: [x - 0.2 * raised - 0.12 * stood, y + 0.12 * raised + 0.13 * kick - 0.32 * stood - 0.08 * push, z - 0.24 * kick + 0.22 * stood],
+-    turn: [pitch - 0.5 * kick - 1.05 * stood, yaw - 0.08 * raised + 0.35 * stood, roll - 0.04 * raised + 0.5 * stood],
++    at: [x - 0.2 * raised - 0.28 * sighted - 0.12 * stood, y + 0.12 * raised - 0.05 * sighted + 0.13 * kick - 0.32 * stood - 0.08 * push, z + 0.1 * sighted - 0.24 * kick + 0.22 * stood],
++    turn: [pitch - 0.05 * sighted - 0.5 * kick - 1.05 * stood, yaw - 0.08 * raised - 0.05 * sighted + 0.35 * stood, roll - 0.04 * raised + 0.5 * stood],
+   };
+ }
+ /** What the shot does to your view: back, up and a little to the side. */
+--- a/src/render/person.ts
++++ b/src/render/person.ts
+@@ -3,8 +3,9 @@
+ import { Mark } from './weight';
+ import * as THREE from 'three';
+ import type { ItemKind, Player } from '../sim/game';
+-import { Pose, angleBetween } from '../sim/move';
+-import { clamp, floorHeight, pushOut } from '../sim/island';
++import { PERSON, Pose, angleBetween, radiusOf } from '../sim/move';
++import { clamp, floorHeight, pushOut, type LooseKind } from '../sim/island';
++import { UP as CLIMBS, perchOf } from '../sim/trees';
+ import { deckAt } from './bridges';
+ import { ARM, CHEST, FOOT, FORE, HEAD, HIPS, KILLER_SCALE, SHIN, THIGH } from './mould';
+ import { layOnWave } from './swimmer';
+@@ -56,6 +57,28 @@
+ const turnOf = (q: THREE.Quaternion, x: number, y: number, z: number) => q.setFromEuler(EULER.set(x, y, z, 'YXZ'));
+ // Room to work in, so nothing is made anew every frame.
+ const [HIP_Q, CHEST_Q, HEAD_Q, SPIN, TMP_Q, FOOT_Q] = Array.from({ length: 6 }, () => new THREE.Quaternion());
++/** Where the middle of the left hand goes on a thing, seen from the thing: `at`, and `out` times half the thickness of the hand. The right one is its mirror. */
++type Grip = { at: [number, number, number]; out: [number, number, number] };
++/** `low` and `ahead`: how much lower and further out than usual the arms hold it. `right`: the right hand has a place of its own, unless it has the lantern. */
++const GRIPS: Partial<Record<ItemKind, Grip & { low: number; ahead?: number; right?: [number, number, number] }>> = {
++  // The right hand round its handle.
++  'fuel can': { at: [0.24, 0.45, 0], out: [0.95, -0.4, 0], low: 0.14, right: [-0.1, 0.79, 0] },
++  battery: { at: [0.261, 0.14, -0.03], out: [1, 0, 0], low: 0.13 },
++  // Behind its two lower blades.
++  propeller: { at: [0.25, 0.25, -0.07], out: [0, 0, -0.68], low: 0.14 },
++  // Under the plate.
++  cake: { at: [0.24, 0, -0.03], out: [0, -0.45, 0], low: 0.31, ahead: 0.11 },
++  // By its back edges, held off the knees.
++  totem: { at: [0.45, 0.53, -0.293], out: [0, 0, -1], low: 0, ahead: 0.05 },
++};
++/** The same for what is pushed and lifted (`heave`). `deep`: half its depth. `up`: drawn that much higher, or short arms would not get below it. */
++const LIFTS: Record<LooseKind, Grip & { deep: number; up?: number }> = {
++  crate: { at: [0.28, -0.425, -0.36], out: [0, -0.9, 0], deep: 0.42, up: 0.13 },
++  keg: { at: [0.29, -0.16, -0.248], out: [0.66, 0, -0.55], deep: 0.4 },
++  powderkeg: { at: [0.312, -0.14, -0.251], out: [0.35, 0, -0.29], deep: 0.36 },
++  log: { at: [0.34, -0.225, -0.225], out: [0, -0.4, -0.4], deep: 0.28 },
++  ball: { at: [0.358, -0.147, -0.347], out: [0.39, -0.16, -0.38], deep: 0.45 },
++};
+ const [HIP_AT, CHEST_AT, NECK_AT, FROM, TO, POLE, LINE, JOINT, TIP, WAY, CENTRE, KEPT] = Array.from({ length: 12 }, () => vec());
+ const [SHOULDER, LOCAL, LAMP] = Array.from({ length: 3 }, () => vec());
+ const BACK_Q = new THREE.Quaternion();
+@@ -77,9 +100,10 @@
+ /** The shortest an arm with a lantern gets while it hangs, as a part of its length. */
+ const LAMP_ARM = 0.8;
+ 
+-Motion.ground = (x, z, y) => {
+-  const at = floorHeight(x, z, y - 0.1, 0.12);
+-  return Math.abs(at - y) < 0.5 ? deckAt(x, z, at) : y;
++Motion.ground = (x, z, y, stairs = 0) => {
++  // On stairs a foot stands up to two steps higher or lower than the body.
++  const at = floorHeight(x, z, y - 0.1 + 0.4 * stairs, 0.12);
++  return Math.abs(at - y) < 0.5 + 0.4 * stairs ? deckAt(x, z, at) : y;
+ };
+ 
+ /** People's shadows. With everything else's they would change its shader back and forth in every picture. */
+@@ -99,6 +123,8 @@
+ 
+ /** Metres within which hair moves. */
+ const SWAYS = CHEAP ? 14 : 25;
++/** How far their feet would stand under the bough they sit on. */
++const BOUGH = 0.5;
+ /** Seconds until somebody who fell is turned the way they look. */
+ const LAY = 1;
+ /** Seconds it takes to slip into a hiding place. */
+@@ -317,6 +343,12 @@
+     this.wears = true;
+     this.falls = 1;
+   }
++  /** The hands for a dance, before there is one. In small steps, as in signs.ts. */
++  *limber(p: Player): Generator<boolean | void> {
++    if (!this.body.ready || p.status !== 'up') return;
++    this.signs ??= new Signs(this.body.key, this.body.geometry, this.mesh, this.f);
++    yield* this.signs.ahead(this.motion.acting.dances(p));
++  }
+   /** Made ahead of time, some ten milliseconds on a slow computer, so that nothing stops when they come down. */
+   sew(): void {
+     if (this.body.ready) makeGarland(this.body.geometry, this.f.neck, this.rest[HEAD]);
+@@ -378,6 +410,15 @@
+     // Speeds are divided by it.
+     dt = Math.max(0.0005, Math.min(dt, most));
+     const given = p;
++    const tree = perchOf(p.hiding);
++    if (tree) {
++      // Up a tree they are there for everybody to see, as far as the leaves let them.
++      this.sneak = -1;
++      this.out = CREEP;
++      const up = p.poseTime < CLIMBS;
++      mood = { ...mood, boards: up ? p.y - tree.y : undefined, bench: up ? undefined : BOUGH };
++      p = { ...p, hiding: -1, pose: up ? Pose.climb : Pose.stand, y: up ? p.y : p.y - BOUGH, grounded: !up, lantern: false, emote: 0 };
++    }
+     if (p.hiding < 0) {
+       // Out of a hiding place, still bent low.
+       if (this.sneak >= 0) this.out = -0.05;
+@@ -394,7 +435,7 @@
+     const slipping = p.hiding >= 0 && this.sneak < SNEAK && !this.first;
+     // Friends see them turn round on the way out, all within three pictures: not before that.
+     if (this.out < 0) this.out += dt;
+-    const visible = (p.status !== 'escaped' || p.emote > 0) && (p.hiding < 0 || slipping) && (this.out >= 0 || this.first);
++    const visible = (p.status !== 'escaped' || p.emote > 0 || p.seat > 0) && (p.hiding < 0 || slipping) && (this.out >= 0 || this.first);
+     this.root.visible = visible && this.body.ready;
+     if (this.wears || this.flowers) this.adorn(dt);
+     if (this.hat || this.hatted) this.cover(dt);
+@@ -443,7 +484,8 @@
+     // Through your own eyes only the shadow of your body is there.
+     if (!this.ghost) this.mesh.material = this.first ? UNSEEN : this.mark?.skin ?? this.body.material;
+     this.grab.age += dt;
+-    if (p.carry < 0) this.grab.thing = undefined;
++    if (p.carry < 0) this.grab.thing = this.grip = undefined;
++    if (p.grip < 0 || p.grip >= PERSON) { this.motion.lifts.on = false; this.fetched = 0; }
+     this.stain(p.paint ?? 0);
+     if (this.first && this.view) {
+       this.pose(p, dt, time, loose);
+@@ -466,9 +508,29 @@
+       this.palm(1, this.handAt).applyMatrix4(this.root.matrixWorld);
+       if (labour.lamp !== 'hand') this.handAt.lerp(labour.spot, labour.rests);
+       this.pull(mood, p);
+-      this.overhead.copy(this.hands[0]).add(this.hands[1]).multiplyScalar(0.5);
++      const { grip } = this;
++      if (grip && this.girth) {
++        // By the hands themselves, not the wrists.
++        const wide = grip.at[0] + grip.out[0] * this.girth.fist;
++        this.palm(0, this.overhead);
++        const own = grip.right;
++        const now = own ? this.overhead.x : (this.overhead.x - this.palm(1, WAY).x) / 2;
++        const { holds } = this.motion;
++        const alone = labour.away > 0 || this.tucks > 0;
++        holds.turn = alone || own ? 0 : clamp(holds.turn + (WAY.z - this.overhead.z) * 0.1, -0.1, 0.1) || 0;
++        if (alone) this.spread *= 0.8;
++        else this.spread = clamp(this.spread + (wide - now) * 0.2, -0.2, 0.2) || 0;
++        holds.reach = !!own && !alone;
++        if (own) {
++          this.overhead.x -= wide;
++          const to = WAY.set(own[0], own[1] - grip.at[1] - grip.out[1] * this.girth.fist, own[2] - grip.at[2] - grip.out[2] * this.girth.fist).divideScalar(this.size).add(this.overhead);
++          const off = this.astray[1].add(LINE.copy(to).sub(this.palm(1, TO)).multiplyScalar(alone ? 0 : 0.25)).clampLength(0, 0.25);
++          if (off.x + off.y + off.z < 9) holds.right.copy(to).add(off);
++          else off.set(0, 0, 0);
++        } else this.overhead.lerp(WAY, 0.5);
++      } else this.overhead.copy(this.hands[0]).add(this.hands[1]).multiplyScalar(0.5);
+       // One hand is at the lantern: the other has the load to itself.
+-      if (p.carry >= 0 && labour.away > 0) this.overhead.lerp(WAY.set(-this.motion.girth - 0.015, 0, 0).applyQuaternion(CHEST_Q).add(this.hands[0]), Math.min(1, labour.away * 1.6));
++      if (p.carry >= 0 && labour.away > 0) this.overhead.lerp(WAY.set(-this.motion.girth - 0.015, 0, 0).applyQuaternion(CHEST_Q).add(grip ? this.palm(0, TO) : this.hands[0]), Math.min(1, labour.away * 1.6));
+       this.overhead.applyMatrix4(this.root.matrixWorld);
+     }
+     this.near();
+@@ -623,6 +685,40 @@
+   /** Something small comes into your hand, or leaves it for a mouth, through your own eyes. */
+   pass(...how: Parameters<FirstPerson['pass']>): void { this.own?.pass(...how); }
+ 
++  /**
++   * A crate, keg, log or ball they hold, wherever the rules have it: the hands go to it. A small one is drawn nearer than it is,
++   * or nobody could reach it. It slides there and, let go, back.
++   */
++  heave(thing: THREE.Object3D, kind: LooseKind): void {
++    const { lifts, belly } = this.motion;
++    if (!this.fetched) for (const v of this.astray) v.set(0, 0, 0);
++    this.fetched = this.first ? 0 : Math.min(1, this.fetched + 0.08);
++    lifts.on = !this.first;
++    if (this.first) return;
++    const { at, out, deep, up = 0 } = LIFTS[kind];
++    LOCAL.copy(thing.position).sub(this.root.position).applyQuaternion(TMP_Q.copy(this.root.quaternion).invert());
++    const flat = Math.hypot(LOCAL.x, LOCAL.z) || 1;
++    const near = Math.min(flat, deep + Math.max(0.34, belly + 0.12) * this.size);
++    const by = (near - flat) * this.fetched;
++    thing.position.add(WAY.set(LOCAL.x / flat, 0, LOCAL.z / flat).multiplyScalar(by).applyQuaternion(this.root.quaternion));
++    thing.position.y += up * this.fetched;
++    LOCAL.y += up * this.fetched;
++    LOCAL.z += (LOCAL.z / flat) * by;
++    const fist = this.girth?.fist ?? 0.08;
++    for (const s of [0, 1]) {
++      const to = lifts.to[s].set((s ? -1 : 1) * (at[0] / this.size + out[0] * fist), (LOCAL.y + at[1]) / this.size + out[1] * fist, (LOCAL.z + at[2]) / this.size + out[2] * fist);
++      // What the hand missed it by goes on top the next time.
++      const off = this.astray[s].add(WAY.copy(to).sub(this.palm(s, TO)).multiplyScalar(0.25)).clampLength(0, 0.25);
++      if (off.x + off.y + off.z < 9) to.add(off);
++      else off.set(0, 0, 0);
++    }
++  }
++  private readonly astray = [vec(), vec()];
++  private fetched = 0;
++  /** How the thing in the arms is held, and how much wider the arms have to go for the hands to be at its sides. */
++  private grip?: Grip & { right?: [number, number, number] };
++  private spread = 0;
++
+   /** Puts what this person carries into their hands, or low in their own view. */
+   hold(thing: THREE.Object3D, yaw: number, kind: ItemKind): void {
+     // The totem turns in the arms by itself (stare.ts).
+@@ -636,15 +732,20 @@
+       this.grab.at.copy(thing.position);
+       this.grab.turn.copy(thing.quaternion);
+     }
+-    this.motion.girth = clamp(wide / 2, 0.12, 0.27);
++    const grip = GRIPS[kind];
++    if (this.grip !== grip) { this.grip = grip; this.spread = this.motion.holds.turn = 0; this.motion.holds.reach = false; this.astray[1].set(0, 0, 0); }
++    this.motion.girth = grip ? grip.at[0] + grip.out[0] * (this.girth?.fist ?? 0) + this.spread : clamp(wide / 2, 0.12, 0.27);
++    this.motion.holds.low = grip?.low ?? 0;
++    this.motion.holds.ahead = (grip?.ahead ?? 0) + (grip ? Math.max(0, this.motion.belly - 0.2) : 0);
+     if (this.first && this.own) {
+       const { grab } = this;
+       if (grab.thing !== thing) {
+         Object.assign(grab, { thing, age: thing.position.distanceTo(this.root.position) < 4 ? 0 : 9, scale: thing.scale.x });
+         grab.at.copy(thing.position);
+         grab.turn.copy(thing.quaternion);
+-        this.own.take(kind);
+-      }
++      }
++      // Every time: it may have been picked up while the camera was behind.
++      this.own.take(kind);
+       const k = step(0, 0.34, grab.age);
+       thing.scale.setScalar(this.own.loadLong / long);
+       thing.quaternion.copy(this.root.quaternion).multiply(this.own.loadTurn);
+@@ -668,8 +769,17 @@
+       thing.scale.setScalar(1);
+       thing.quaternion.setFromAxisAngle(UP, yaw + turned);
+     }
+-    thing.position.copy(this.overhead).sub(WAY.copy(middle).multiply(thing.scale).applyQuaternion(thing.quaternion));
+-    if (!this.first) thing.position.add(WAY.set(Math.sin(yaw) * 0.05, 0, Math.cos(yaw) * 0.05));
++    if (grip && this.girth && !this.first) {
++      const { at, out } = grip;
++      const [up, ahead] = [at[1] + out[1] * this.girth.fist, at[2] + out[2] * this.girth.fist];
++      // Under one arm it is the middle that counts.
++      WAY.set(Math.sin(yaw) * ahead, up, Math.cos(yaw) * ahead);
++      if (this.tucks) WAY.lerp(TO.copy(middle).applyQuaternion(thing.quaternion), this.tucks);
++      thing.position.copy(this.overhead).sub(WAY);
++    } else {
++      thing.position.copy(this.overhead).sub(WAY.copy(middle).multiply(thing.scale).applyQuaternion(thing.quaternion));
++      if (!this.first) thing.position.add(WAY.set(Math.sin(yaw) * 0.05, 0, Math.cos(yaw) * 0.05));
++    }
+     // It lies where it lay until the hands are there.
+     const got = this.first ? 1 : this.motion.labour.loose < 1 ? step(0, 0.2, this.grab.age) : step(0.15, 0.32, this.grab.age);
+     if (got < 1) {
+@@ -692,6 +802,31 @@
+   }
+ 
+   /** Where the whole body is, and which way up. */
++  /** Up and down stairs a body follows a line over the steps, not every step of its own. */
++  private overSteps(p: Player, dt: number): number {
++    const speed = Math.hypot(p.vx, p.vz);
++    if (speed > 0.5 && Math.abs(p.y - this.stood) > 0.02 + 0.8 * speed * dt) this.stairs = 1;
++    else this.stairs = Math.max(0, this.stairs - dt / 0.6);
++    this.stood = p.y;
++    this.motion.stairs = step(0, 0.5, this.stairs) * step(0.5, 1.5, speed);
++    if (this.stairs === 0 || speed < 0.5) return p.y;
++    const [x, z, r] = [p.vx / speed, p.vz / speed, radiusOf(p)];
++    let [sum, all] = [0, 0];
++    for (const way of [-1, 1]) {
++      let y = p.y;
++      for (let i = 0; i < 5; i++) {
++        const at = floorHeight(p.x + x * way * i * 0.11, p.z + z * way * i * 0.11, y, r);
++        if (y - at < 0.45) y = at;
++        const much = i ? 5 - i : 2.5;
++        sum += y * much;
++        all += much;
++      }
++    }
++    return p.y + (sum / all - p.y) * this.motion.stairs;
++  }
++  private stairs = 0;
++  private stood = NaN;
++
+   private place(p: Player, dt: number): void {
+     const { size } = this;
+     const loose = p.limp > 0 || (p.status === 'down' && p.heldBy >= 0);
+@@ -699,16 +834,18 @@
+     if (!Number.isFinite(this.lastY) || Math.abs(p.y - this.lastY) > 0.9 || !this.started) { this.lastY = p.y; this.climbs = 0; }
+     if (p.grounded && !loose) {
+       // Follows a slope without falling behind it, or feet sink into every hill.
++      const high = this.overSteps(p, dt);
+       const n = Math.max(1, Math.round(dt / 0.008));
+       for (let i = 0; i < n; i++) {
+         const h = dt / n;
+-        const gap = p.y - this.lastY;
++        const gap = high - this.lastY;
+         this.climbs = clamp(this.climbs + gap * 256 * h, -5, 5);
+         this.lastY += (this.climbs + gap * 32) * h;
+       }
+     } else {
+       this.lastY = p.y;
+       this.climbs = 0;
++      this.stood = NaN;
+     }
+     const middle = 0.8 * size;
+     CENTRE.set(p.x, loose ? p.y + (this.killer ? 0.54 : 0.36) : this.lastY + middle, p.z);
+@@ -1182,7 +1319,7 @@
+     const n = Math.max(1, Math.round(dt / 0.008));
+     const h = dt / n;
+     // A stiff handle calms it down, however fast the hand itself goes.
+-    const keep = Math.exp(-(this.first ? 7 : 2.6) * h);
++    const keep = Math.exp(-(this.first ? 7 : 4.5) * h);
+     const go = LINE.copy(handAt).sub(this.handWas).divideScalar(n);
+     for (let i = 0; i < n; i++) {
+       const hand = this.handWas.add(go);
+@@ -1191,7 +1328,7 @@
+       bob.add(WAY);
+       bob.y -= 9.8 * h * h;
+       WAY.copy(bob).sub(hand).normalize();
+-      const most = this.first ? 0.2 : 0.85;
++      const most = this.first ? 0.2 : 0.4;
+       if (-WAY.y < Math.cos(most)) {
+         const side = Math.hypot(WAY.x, WAY.z) || 1;
+         WAY.set((WAY.x / side) * Math.sin(most), -Math.cos(most), (WAY.z / side) * Math.sin(most));
+--- a/src/render/signs.ts
++++ b/src/render/signs.ts
+@@ -47,11 +47,27 @@
+ 
+ interface Bare { geometry: THREE.BufferGeometry; color: number[]; uv: number[] }
+ const bare = new WeakMap<THREE.BufferGeometry, (Bare | undefined)[]>();
++/** One has been cut for this picture. That takes a while, and when everybody dances at once it would all fall into one. */
++let busy = false;
++/** Begun ahead of time and not finished yet. */
++const begun = new WeakMap<THREE.BufferGeometry, (Generator<void, Bare> | undefined)[]>();
+ /** The same body without one hand (or both, side 2), and what that hand's skin looks like. */
+ function without(body: THREE.BufferGeometry, side: number, f: Frame, m: Make, size: number): Bare {
+-  let list = bare.get(body);
+-  if (!list) bare.set(body, (list = []));
+-  if (list[side]) return list[side];
++  const had = bare.get(body)?.[side];
++  if (had) return had;
++  const work = begun.get(body)?.[side] ?? cutting(body, side, f, m, size);
++  for (;;) {
++    const { done, value } = work.next();
++    if (!done) continue;
++    busy = true;
++    // When this picture is done with.
++    queueMicrotask(() => (busy = false));
++    return value;
++  }
++}
++/** So many corners in one step: well under a millisecond, or a few on a slow computer. */
++const STEP = 2047;
++function* cutting(body: THREE.BufferGeometry, side: number, f: Frame, m: Make, size: number): Generator<void, Bare> {
+   const [at, bone, much, paint, map] = ['position', 'skinIndex', 'skinWeight', 'color', 'uv'].map((n) => body.getAttribute(n));
+   const down = new THREE.Vector3(f.hand[0] - f.elbow[0], f.hand[1] - f.elbow[1], f.hand[2] - f.elbow[2]).normalize();
+   const way = m.straight ? new THREE.Vector3(0, -1, 0) : down;
+@@ -60,6 +76,7 @@
+   /** Of the forearm, and how far before the cut (below 0). */
+   const along = new Float32Array(at.count).fill(-9);
+   for (let i = 0; i < at.count; i++) {
++    if ((i & STEP) === STEP) yield;
+     let fore = 0;
+     for (let k = 0; k < 4; k++) if (bone.getComponent(i, k) >= FORE && bone.getComponent(i, k) < FORE + 2) fore += much.getComponent(i, k);
+     const x = at.getX(i);
+@@ -70,24 +87,39 @@
+   }
+   const from = body.index!;
+   const [first, count] = [body.drawRange.start, Math.min(body.drawRange.count, from.count - body.drawRange.start)];
+-  const keep: number[] = [];
++  // A killer has eighty thousand triangles: no lists of three, no calls.
++  const corners = from.array;
++  const keep = new Uint32Array(count);
++  const used = new Uint8Array(at.count);
+   const lost: number[] = [];
++  let n = 0;
+   for (let i = first; i < first + count; i += 3) {
+-    const t = [from.getX(i), from.getX(i + 1), from.getX(i + 2)];
+-    if (t.every((v) => gone[v])) lost.push(t[0]);
+-    else keep.push(...t);
++    if ((i - first) % 24576 === 24573) yield;
++    const [a, b, c] = [corners[i], corners[i + 1], corners[i + 2]];
++    if (gone[a] && gone[b] && gone[c]) { lost.push(a); continue; }
++    used[a] = used[b] = used[c] = 1;
++    keep[n++] = a;
++    keep[n++] = b;
++    keep[n++] = c;
+   }
+   // Triangles across the cut still hold on to a knuckle or a finger tip, and some forearms are thicker than the new
+   // wrist: the end is drawn in to a round stump that fits inside it.
+   const facing = body.getAttribute('normal');
+   const [place, turned] = [new Float32Array(at.count * 3), new Float32Array(at.count * 3)];
+   for (let i = 0; i < at.count; i++) {
+-    place.set([at.getX(i), at.getY(i), at.getZ(i)], i * 3);
+-    turned.set([facing.getX(i), facing.getY(i), facing.getZ(i)], i * 3);
+-  }
+-  for (const v of new Set(keep)) {
++    if ((i & STEP) === STEP) yield;
++    const o = i * 3;
++    place[o] = at.getX(i);
++    place[o + 1] = at.getY(i);
++    place[o + 2] = at.getZ(i);
++    turned[o] = facing.getX(i);
++    turned[o + 1] = facing.getY(i);
++    turned[o + 2] = facing.getZ(i);
++  }
++  for (let v = 0; v < at.count; v++) {
++    if ((v & 8191) === 8191) yield;
+     const d = along[v];
+-    if (d < -0.075 * size) continue;
++    if (!used[v] || d < -0.075 * size) continue;
+     const k = at.getX(v) < 0 ? -1 : 1;
+     A.set(at.getX(v) * k, at.getY(v), at.getZ(v)).sub(wrist).addScaledVector(way, -d);
+     const wide = A.length();
+@@ -99,15 +131,22 @@
+     A.add(wrist).addScaledVector(way, Math.min(d, 0));
+     place.set([A.x * k, A.y, A.z], v * 3);
+   }
++  yield;
+   const g = new THREE.BufferGeometry();
+   g.userData.keep = true;
++  // Or thrift.ts measures it all over again.
++  g.boundingSphere = body.boundingSphere?.clone() ?? null;
+   // The same numbers in buffers of their own: thrift.ts throws the body's away once when its simpler versions arrive.
+   for (const [name, a] of Object.entries(body.attributes)) g.setAttribute(name, new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
+   g.setAttribute('position', new THREE.BufferAttribute(place, 3));
+   g.setAttribute('normal', new THREE.BufferAttribute(turned, 3));
+-  g.setIndex(keep);
++  g.setIndex(new THREE.BufferAttribute(at.count > 65535 ? keep.slice(0, n) : Uint16Array.from(keep.subarray(0, n)), 1));
+   // The skin of the back of the hand: the commonest colour there.
+   const like = lost.length ? lost.map((v) => ({ v, l: paint.getX(v) + paint.getY(v) + paint.getZ(v) })).sort((a, b) => a.l - b.l)[Math.floor(lost.length / 2)].v : 0;
++  let list = bare.get(body);
++  if (!list) bare.set(body, (list = []));
++  const going = begun.get(body);
++  if (going) going[side] = undefined;
+   return (list[side] = { geometry: g, color: [paint.getX(like), paint.getY(like), paint.getZ(like), Math.floor(paint.getW(like) * 0.5 + 0.002)], uv: map ? [map.getX(like), map.getY(like)] : [] });
+ }
+ 
+@@ -150,6 +189,8 @@
+   g.setIndex(new THREE.BufferAttribute(side ? index : index.map((_, i) => index[i - (i % 3) + 2 - (i % 3)]), 1));
+   const mesh = new THREE.SkinnedMesh(g, material);
+   mesh.frustumCulled = false;
++  // It is always drawn, so nobody needs to know how far it reaches. three.js would measure every corner of it.
++  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1);
+   mesh.castShadow = mesh.receiveShadow = true;
+   mesh.bind(new THREE.Skeleton(bones, [NONE, NONE, new THREE.Matrix4().makeTranslation(0, -0.008, -KNUCKLE)]), NONE);
+   return mesh;
+@@ -166,6 +207,9 @@
+   for (const b of bones) b.scale.setScalar(size);
+ }
+ 
++/** Not drawn. But whatever has it is sent to the graphics card. */
++const SENT = new THREE.MeshBasicMaterial({ visible: false });
++
+ /** The speaking hands of one body, seen from outside. */
+ export class Signs {
+   private made: Make;
+@@ -177,9 +221,42 @@
+     this.size = signSize(key, this.made);
+   }
+ 
++  /** What saying this will take, in small steps. `true`: go on in the next picture. */
++  *ahead(says: [kind: SignKind, side: number][]): Generator<boolean | void> {
++    while (!fetched()) yield true;
++    const { body } = this;
++    for (const [n, [kind, side]] of says.entries()) {
++      // The second hand speaks while the first one does.
++      const cut = n ? 2 : side;
++      if (!bare.get(body)?.[cut]) {
++        let list = begun.get(body);
++        if (!list) begun.set(body, (list = []));
++        yield* (list[cut] ??= cutting(body, cut, this.f, this.made, this.size));
++        const sent = new THREE.Mesh(bare.get(body)![cut]!.geometry, SENT);
++        sent.frustumCulled = false;
++        yield true;
++        this.mesh.parent?.add(sent);
++        yield true;
++        sent.removeFromParent();
++      }
++      if (!this.hands.has(kind + side)) this.hand(kind, side, cut).mesh.visible = false;
++      yield true;
++    }
++  }
++  private hand(kind: SignKind, side: number, cut: number) {
++    const joints = [0, 1, 2].map(() => new THREE.Bone());
++    const h = { bones: joints, mesh: signMesh(kind, side, without(this.body, cut, this.f, this.made, this.size), this.mesh.material as THREE.Material, joints) };
++    this.hands.set(kind + side, h);
++    this.mesh.parent!.add(h.mesh, ...joints);
++    return h;
++  }
++
+   /** `bones` are the body's own, already where they are this frame; `chest` is how the chest is turned. */
+   update(signs: (Sign | undefined)[], on: boolean, bones: THREE.Bone[], tips: THREE.Vector3[], chest: THREE.Quaternion): void {
+-    const says = signs.map((s) => (on && s && s.much > 0.12 && fetched() ? s : undefined));
++    let says = signs.map((s) => (on && s && s.much > 0.12 && fetched() ? s : undefined));
++    const cut = says[0] && says[1] ? 2 : says[1] ? 1 : 0;
++    // Its turn comes a picture later. Until then they gesture with the hand they have.
++    if (says.some(Boolean) && !bare.get(this.body)?.[cut] && busy) says = [undefined, undefined];
+     const now = says.map((s) => s?.kind ?? '').join();
+     if (now !== this.shown) {
+       this.shown = now;
+@@ -189,15 +266,7 @@
+     }
+     says.forEach((s, side) => {
+       if (!s) return;
+-      const name = s.kind + side;
+-      let h = this.hands.get(name);
+-      if (!h) {
+-        const joints = [0, 1, 2].map(() => new THREE.Bone());
+-        const both = says[0] && says[1] ? 2 : side;
+-        h = { bones: joints, mesh: signMesh(s.kind, side, without(this.body, both, this.f, this.made, this.size), this.mesh.material as THREE.Material, joints) };
+-        this.hands.set(name, h);
+-        this.mesh.parent!.add(h.mesh, ...joints);
+-      }
++      const h = this.hands.get(s.kind + side) ?? this.hand(s.kind, side, says[0] && says[1] ? 2 : side);
+       h.mesh.material = this.mesh.material;
+       const from = bones[FORE + side].position;
+       const way = A.copy(tips[side]).sub(from).normalize().clone();
+--- /dev/null
++++ b/src/sim/balloon.ts
+@@ -0,0 +1 @@
++export const flyFor = (..._: unknown[]): 'call' | 'mend' | 'burn' | 'climb' | 'cut' | undefined => undefined;
+--- a/src/sim/botbody.ts
++++ b/src/sim/botbody.ts
+@@ -3,7 +3,7 @@
+  * this turns it into keys and a mouse that moves the way a hand does.
+  */
+ import { ON_GROUND, TICK, idleInput, type Game, type Input, type Player } from './game';
+-import { clamp, dist, type Vec2 } from './island';
++import { clamp, dist, landHeight, storey, type Vec2 } from './island';
+ import { PERSON, Pose, angleBetween, heightOf, radiusOf } from './move';
+ import { atSea, clearWalk, shoreOf, upstairs, walkable, type Planner, type Step } from './path';
+ 
+@@ -173,7 +173,9 @@
+     const d = dist(p, to);
+     const radius = radiusOf(p) + 0.06;
+     const tall = heightOf(p) - 0.1;
+-    if (d < 20 && !o.shun && walkable(p, to, radius, tall)) {
++    // Right over his head is not yet there.
++    const above = !o.shun && o.to?.y !== undefined && Math.abs(o.to.y - p.y) > 1.5 && !!(storey(p) || storey(o.to as Vec2 & { y: number }));
++    if (d < 20 && !o.shun && !above && walkable(p, to, radius, tall)) {
+       this.path = [];
+       return to;
+     }
+@@ -181,7 +183,7 @@
+     const astray = this.path.length > 0 && dist(p, this.path[this.at]) > 4;
+     const stale = !this.path.length || astray || dist(this.pathTo, to) > 1.5 + d * 0.12 || (this.trouble > 1 && now - this.pathTime > 1);
+     if (stale && !this.planner.busy(p.id) && now - this.askTime > (o.panic ? 0.25 : 0.5)) this.ask(to);
+-    if (!this.path.length) return clearWalk(p, to) ? to : this.getOff();
++    if (!this.path.length) return !above && clearWalk(p, to) ? to : this.getOff();
+     // How far along are we?
+     let best = Infinity;
+     for (let i = this.at; i < Math.min(this.path.length, this.at + 14); i++) {
+@@ -210,7 +212,7 @@
+       limit = i - 1;
+       break;
+     }
+-    if (this.at >= this.path.length - 1) return dist(p, to) < 2.5 ? to : ((this.path = []), undefined);
++    if (this.at >= this.path.length - 1) return dist(p, to) < 2.5 && !above ? to : ((this.path = []), undefined);
+     for (const ahead of [14, 9, 6, 4, 2]) {
+       const q = this.path[Math.min(limit, this.at + ahead)];
+       if (dist(p, q) > 0.6 && walkable(p, q, radius, tall)) return q;
+@@ -229,11 +231,12 @@
+     return this.off;
+   }
+ 
+-  private ask(to: Goal, close = upstairs(this.p) || (to.y !== undefined && upstairs(to as Vec2 & { y: number }))): void {
++  /** From far off first to the house, over the squares, and only there up its stairs. */
++  private ask(to: Goal, close = upstairs(this.p) || (to.y !== undefined && upstairs(to as Vec2 & { y: number }) && (dist(this.p, to) < 24 || !storey(to as Vec2 & { y: number })))): void {
+     const { p, orders: o, now } = this;
+     this.askTime = now;
+     this.planner.ask(p.id, {
+-      a: { x: p.x, y: p.y, z: p.z }, b: { x: to.x, y: to.y ?? p.y, z: to.z }, close, urgent: o.panic,
++      a: { x: p.x, y: p.y, z: p.z }, b: { x: to.x, y: to.y ?? (storey(p) ? landHeight(to.x, to.z) : p.y), z: to.z }, close, urgent: o.panic,
+       radius: radiusOf(p), tall: heightOf(p) - 0.1, shun: o.shun,
+       windows: p.role !== 'killer' && p.carry < 0 && now > this.noLeap,
+       done: (path) => {
+--- a/src/sim/game.ts
++++ b/src/sim/game.ts
+@@ -3,19 +3,19 @@
+  * The host's browser runs this and sends the result to everyone else.
+  */
+ import {
+-  BOAT, CAMP, DOCK, HIDING_SPOTS, LOOSE, PLACES, ROADS, SIZE, TRAILS,
++  BOAT, CAMP, DOCK, HIDING_SPOTS, LOOSE, PLACES, ROADS, SIZE, SPOTS, TRAILS,
+   LOCKS, buildIsland, clamp, clearLine, dist, fits, floorHeight, inlandAt, isBlocked, landHeight, makeRng, roofAt, setMovable, sizeFor,
+   type Vec2,
+ } from './island';
+ import type { Show } from './show';
+-import { PERSON, Pose, aimed, angleBetween, canTouch, dragged, handRoom, heightOf, jostle, holdPoint, movePlayer, radiusOf, reach, type Input, type Mover, type Role } from './move';
++import { AIMS, PERSON, Pose, aimed, angleBetween, canTouch, dragged, handRoom, heightOf, jostle, holdPoint, movePlayer, radiusOf, reach, type Input, type Mover, type Role } from './move';
+ import { Emotes } from './emotes';
+ import { lookOut, roomy, spotFor, unsteady, viewFrom } from './arrive';
+ import { Nests, beginBy, firstNests, type Nest } from './clues';
+ import { Ground } from './bored';
+ import { Vigil, comeUp } from './vigil';
+ import { gripped } from './bored';
+-import { FLAT, FLOORED, HARDENED, KNEEL, Musket, gunOf, light } from './musket';
++import { FLAT, FLOORED, HARDENED, KNEEL, Musket, gunOf, light, raise } from './musket';
+ import { NEXT_BLOW, Prowl, bound, unarmed, STRIKE, struckBy } from './prowl';
+ import { GHOST_EYE, frightens, hurlFar, hurls } from './offer';
+ import { FACE_WAIT, Gimmick, HIMSELF, LONG_LINE, lineHolds, masked } from './gimmick';
+@@ -471,6 +471,15 @@
+     const ways = this.shuffled([...ROADS, ...TRAILS].flatMap((w) => w.filter((_, i) => i % 9 === 4)));
+     for (let i = 0; i < 26; i++) add(i % 4 === 3 ? 'fish' : 'coconut', i % 2 && ways.length ? ways[i % ways.length] : PLACES[(i >> 1) % PLACES.length], i % 2 ? 3 : 15);
+     for (let i = 0; i < 5; i++) add('bandage', this.pick(PLACES), 9);
++    // Now and then the part of a house lies upstairs: where it fell decides, one in three, and never two on an island.
++    const high = SPOTS.filter((s) => s.loft).flatMap((s) => items.filter((i) => isPart(i) && dist(i, s) < 24 && Math.floor(Math.abs(i.x * 10 + i.z * 10)) % 3 === 0).map((i) => ({ i, l: s.loft![0] })))[0];
++    if (high) Object.assign(high.i, { x: high.l.x, y: high.l.y + 0.1, z: high.l.z });
++    // What waits upstairs is the nearest one of its kind, so there are no more of them than on other islands.
++    const moved = new Set<Item>();
++    for (const l of SPOTS.flatMap((s) => s.loft ?? [])) {
++      const near = items.filter((i) => i.kind === l.kind && !moved.has(i)).sort((a, b) => dist(a, l) - dist(b, l) || a.id - b.id)[0];
++      if (near) moved.add(Object.assign(near, { x: l.x, y: l.y + 0.1, z: l.z }));
++    }
+     // Up the killer's sleeve until used. Everyone gets all of them, whoever the killer is.
+     for (const kind of ['snare', 'snare', 'snare', 'coconut', 'coconut'] as const) {
+       add(kind, CAMP, 5);
+@@ -561,6 +570,9 @@
+     const { fuse } = p;
+     movePlayer(p, input, TICK, this.world.bloodMoon, this.frozen(p));
+     if (fuse > 0 && p.fuse < 0) this.shoot(p, input);
++    raise(this.world, p, input);
++    // Whoever loses it while aiming does not grab the next best thing with the same hand.
++    if (p.grip === AIMS) this.spent.add(p.id);
+     if (p.fuse) p.tilt = input.pitch;
+     if (falling < -5 && p.vy > 8) this.sound('bounce', p);
+     // A long drop knows no mercy.
+--- a/src/sim/gunnerbot.ts
++++ b/src/sim/gunnerbot.ts
+@@ -55,7 +55,7 @@
+       return false;
+     }
+     body.halt();
+-    o.panic = true;
++    o.panic = o.grab = true;
+     // Where they will be when it goes off, more or less.
+     const wait = p.fuse > 0 ? p.fuse / 60 : 0.4;
+     const shake = (1.15 - this.calm) * 0.075 * Math.sin(bots.now * 2.3 + p.id * 2);
+--- a/src/sim/island.ts
++++ b/src/sim/island.ts
+@@ -78,6 +78,10 @@
+   rooms: { x: number; z: number; w: number; d: number; y0: number; y1: number; dark: number }[];
+   /** A corner of 3 x 3 m that is no way through, for something to be locked up in. `turn` looks out of the corner into the room. */
+   corner?: Vec2 & { y: number; turn: number };
++  /** Upstairs, where something worth the climb lies: which kind of thing, and where. */
++  loft?: (Vec2 & { y: number; kind: 'bandage' | 'coconut' })[];
++  /** The stairs to that floor: top and foot. */
++  climbs?: { top: Vec2 & { y: number }; foot: Vec2 & { y: number } }[];
+ }
+ 
+ export type DecorKind =
+@@ -790,8 +794,10 @@
+   // Roads stop where the clearing begins, so none runs through a building.
+   const doors = PLACES.filter((p) => p.flat && p !== CAMP && p !== DOCK);
+   for (const line of [...ROADS, ...TRAILS]) for (const p of doors) {
+-    while (line.length > 8 && dist(line[0], p) < p.flat * 0.92) line.shift();
+-    while (line.length > 8 && dist(line[line.length - 1], p) < p.flat * 0.92) line.pop();
++    // Nor one that leaves it and bends back in.
++    const back = (from: number) => line.slice(from, from + 11).some((q) => dist(q, p) < p.flat * 0.88);
++    while (line.length > 8 && (dist(line[0], p) < p.flat * 0.92 || back(1))) line.shift();
++    while (line.length > 8 && (dist(line[line.length - 1], p) < p.flat * 0.92 || back(Math.max(0, line.length - 12)))) line.pop();
+   }
+   for (const line of TRAILS) for (const o of SPARE) {
+     while (line.length > 6 && dist(line[0], o) < o.r * 0.9) line.shift();
+@@ -1426,8 +1432,43 @@
+   return wall;
+ }
+ 
+-/** True when nothing taller than eye height stands between two points. */
+-export function clearLine(a: Vec2 & { y?: number }, b: Vec2): boolean {
++/** Is this the floor of a storey, and not a wall, a table or a step? */
++const slab = (o: Solid) => !o.r && !o.thin && !o.bounce && o.y1 - o.y0 < 0.45 && Math.min(o.hx, o.hz) > 0.28;
++
++/** The floor under this body, when there is a room below it. */
++export function storey(p: Vec2 & { y: number }): Solid | undefined {
++  const list = solidsAt(p.x, p.z);
++  for (let i = 0; i < list.length; i++) {
++    const o = list[i];
++    if (slab(o) && Math.abs(o.y1 - p.y) < 0.3 && gapTo(o, p.x, p.z) < 0 && o.y0 - floorHeight(p.x, p.z, o.y0 - 1.6, 0.1) > 2) return o;
++  }
++  return undefined;
++}
++
++/** Somebody walks over your head: the boards between you, which creak and let dust through. */
++export function overhead(me: Vec2 & { y: number }, q: Vec2 & { y: number }): Solid | undefined {
++  if (q.y - me.y < 2 || q.y - me.y > 6 || dist(me, q) > 14) return undefined;
++  const boards = storey(q);
++  return boards && me.y < boards.y0 ? boards : undefined;
++}
++
++/** Does a floor lie between two people on different storeys? From eye to eye, so one can be seen through a hole or down a stair. */
++function floored(a: Vec2, from: number, b: Vec2, to: number): boolean {
++  const n = Math.ceil(dist(a, b) / 0.7);
++  for (let i = 0; i <= n; i++) {
++    const list = solidsAt(a.x + ((b.x - a.x) * i) / (n || 1), a.z + ((b.z - a.z) * i) / (n || 1));
++    for (let j = 0; j < list.length; j++) {
++      const o = list[j];
++      const k = ((o.y0 + o.y1) / 2 - from) / (to - from);
++      if (k > 0 && k < 1 && slab(o) && gapTo(o, a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k) < 0) return true;
++    }
++  }
++  return false;
++}
++
++/** True when nothing taller than eye height stands between two points, and no floor. */
++export function clearLine(a: Vec2 & { y?: number }, b: Vec2 & { y?: number }): boolean {
++  if (a.y !== undefined && b.y !== undefined && Math.abs(a.y - b.y) > 1.8 && floored(a, a.y + 1.3, b, b.y + 1.3)) return false;
+   const length = dist(a, b);
+   const eye = (a.y ?? landHeight(a.x, a.z)) + 1.3;
+   for (let d = 1; d < length; d += 0.7) {
+--- a/src/sim/killerbot.ts
++++ b/src/sim/killerbot.ts
+@@ -1,7 +1,7 @@
+ /** How a computer killer hunts: looks, listens, creeps up, chases, loses people and gives up. */
+ import { SUNK, UNSEEN, lush, masked, overWater } from './gimmick';
+ import { ON_GROUND, isPart, type GameEvent, type Player, nearestSpot } from './game';
+-import { BOAT, CAMP, HIDING_SPOTS, clamp, clearLine, dist, landHeight, pierPoint, type Vec2 } from './island';
++import { BOAT, CAMP, HIDING_SPOTS, clamp, clearLine, dist, landHeight, pierPoint, storey, type Vec2 } from './island';
+ import { STANDS } from './bored';
+ import { angleBetween, reach, runs } from './move';
+ import { LOUD } from './noise';
+@@ -58,7 +58,7 @@
+   private route: Vec2[] = [];
+   /** Hiding spots to look into, or places to look around, after losing someone. */
+   private checks: { at: Vec2 & { y?: number }; spot: number }[] = [];
+-  private noise?: { x: number; z: number; time: number; loud: number; bush?: boolean };
++  private noise?: { x: number; z: number; y?: number; time: number; loud: number; bush?: boolean };
+   private shunned?: { x: number; z: number; until: number };
+   private boatUntil = 0;
+   private gaze = 0;
+@@ -118,11 +118,13 @@
+     this.listenTo(e, d, 1);
+   }
+ 
+-  private listenTo(at: Vec2, d: number, loud: number): void {
++  private listenTo(at: Vec2 & { y?: number }, d: number, loud: number): void {
+     if (this.noise && this.now - this.noise.time < 5 && this.noise.loud > loud) return;
+     // You can tell the direction of a sound better than how far off it is.
+     const blur = d * 0.22;
+     this.noise = { x: at.x + this.bots.range(-blur, blur), z: at.z + this.bots.range(-blur, blur), time: this.now, loud };
++    // Overhead: up there, not under it.
++    if (at.y !== undefined && storey(at as Vec2 & { y: number })) Object.assign(this.noise, { x: at.x, z: at.z, y: at.y });
+   }
+ 
+   think(): void {
+@@ -199,7 +201,7 @@
+       const hunted = q.id === this.target && this.now - k.seen < 1.5;
+       const range = (q.lantern && q.carry < 0 ? 31 : 18) * (runs(q) ? 1.2 : q.speed < 0.5 ? 0.8 : 1) * (1 - ease * 0.35) * (hunted ? 1.25 : 1);
+       // However gentle, it never looks past someone who stands in plain view.
+-      if (d < 2.2 || bots.sees(p, q, Math.max(range, 14), hunted ? 1.25 : 0.9)) {
++      if ((d < 2.2 && (Math.abs(q.y - p.y) < 1.8 || !(storey(p) || storey(q)))) || bots.sees(p, q, Math.max(range, 14), hunted ? 1.25 : 0.9)) {
+         const gain = Math.max(d < 12 ? 0.11 : 0.04, 0.1 * Math.min(3.2, (range / Math.max(d, 3)) ** 1.4) * (1 - ease * 0.5));
+         k.notice = Math.min(1.4, k.notice + (hunted ? 1 : gain));
+         if (k.notice >= 1) Object.assign(k, { seen: this.now, x: q.x, z: q.z, y: q.y, vx: q.vx, vz: q.vz });
+@@ -458,7 +460,7 @@
+     }
+     const v = Math.hypot(k.vx, k.vz);
+     const ahead = { x: k.x + k.vx * 0.9, z: k.z + k.vz * 0.9 };
+-    this.checks = [{ at: open(ahead) ? ahead : { x: k.x, z: k.z, y: k.y }, spot: -1 }];
++    this.checks = [{ at: open(ahead) && !storey(k) ? ahead : { x: k.x, z: k.z, y: k.y }, spot: -1 }];
+     // It may look into a few hiding places near where they vanished. It does not know which.
+     const spots = HIDING_SPOTS.map((h, i) => ({ h, i, d: dist(h, ahead) })).filter((s) => s.d < 11)
+       .sort((a, b) => a.d - b.d).slice(0, 5).filter(() => bots.chance(0.5 - bots.ease * 0.3));
+--- a/src/sim/landmarks.ts
++++ b/src/sim/landmarks.ts
+@@ -233,6 +233,63 @@
+ }
+ const GAP: [number, number] = [NaN, NaN];
+ 
++/** In the hospital's upper floor: over the stairs, and where it gave way. */
++const WELL = { x0: -7.1, x1: -2.1, z0: -1.46, z1: 0.16 };
++const FELL = { x0: -6.4, x1: -4, z0: -5.5, z1: -3.4 };
++
++/** The one house of the village with an upstairs: a stair inside, a hole in the floor, and a balcony with a gap in its rail. */
++export function tallHouse(kind: string, rng: Rng, x: number, z: number, turn: number, y?: number): Site {
++  const s = new Site(kind, x, z, turn, y);
++  const [w, d, h, up] = [9.6, 7.4, 3.3, 3.54];
++  const wall = pickFrom(rng, WALLS);
++  const roof = pickFrom(rng, ROOF_COLORS);
++  s.plain = false;
++  s.block(0, -1.2, 0, w + 0.5, 1.35, d + 0.5, WOOD);
++  // As high as the floor above, or the night shows between them.
++  s.wall(0, d / 2, w, up, wall, false, [doorAt(2.3, 2.1, 2.9), windowAt(-2.2, 1.5, 1.05, 2.2)]);
++  s.wall(0, -d / 2, w, up, wall);
++  s.wall(-w / 2, 0, d, up, wall, true, [doorAt(1.4, 2.1, 2.9)]);
++  s.wall(w / 2, 0, d, up, wall, true, [windowAt(-1.2, 1.5, 1.05, 2.2)]);
++  for (const [dx, dz, side] of [[2.3, d / 2 + 0.7, false], [-w / 2 - 0.7, 1.4, true]] as const) s.block(dx, -0.6, dz, side ? 1 : 2.4, 0.45, side ? 2.4 : 1, WOOD);
++  const [x0, x1, z1] = [-2.6, 2.45, -1.2];
++  const floor = (a: number, b: number, c: number, e: number) => s.block((a + b) / 2, h, (c + e) / 2, b - a, 0.24, e - c, PLANK);
++  const hole = { x0: 1.9, x1: 4.1, z0: -0.5, z1: 1.6 };
++  floor(-w / 2, x0, -d / 2, z1);
++  floor(x1, w / 2, -d / 2, z1);
++  floor(-w / 2, hole.x0, z1, d / 2);
++  floor(hole.x1, w / 2, z1, d / 2);
++  floor(hole.x0, hole.x1, z1, hole.z0);
++  floor(hole.x0, hole.x1, hole.z1, d / 2);
++  s.in(1.82, -2.54, Math.PI, () => s.stairs(0, 0, 11, 0.31, 0.42, 2.04, PLANK, 0, true));
++  s.climb([2.6, -2.54], [-3.2, -2.54], up);
++  s.wall(0, d / 2, w, 2.9, wall, false, [doorAt(-1.6, 2.1, 2.7), windowAt(2.6, 1.5, 1.05, 2.2)], up);
++  s.wall(0, -d / 2, w, 2.9, wall, false, [windowAt(-0.6, 1.5, 1.05, 2.2)], up);
++  s.wall(-w / 2, 0, d, 2.9, wall, true, [windowAt(0.6, 1.5, 1.05, 2.2)], up);
++  s.wall(w / 2, 0, d, 2.9, wall, true, [windowAt(-0.6, 1.5, 1.05, 2.2)], up);
++  for (const a of [-w / 2, w / 2]) for (const b of [-d / 2, d / 2]) s.block(a, 0, b, 0.42, up + 3, 0.42, WOOD);
++  s.block(0, up + 2.9, 0, w + 0.3, 0.16, d + 0.3, WOOD);
++  s.roof(0, up + 3.04, 0, w + 1.3, d + 1.3, 2.3, roof);
++  // The balcony.
++  s.block(-1.5, h, d / 2 + 1.2, 6.2, 0.24, 2.4, PLANK);
++  s.plain = true;
++  for (const a of [-4.4, 1.4]) s.block(a, 0, d / 2 + 2.2, 0.2, h, 0.2, WOOD);
++  s.block(-3.35, up, d / 2 + 2.32, 2.5, 0.9, 0.12, WOOD);
++  s.block(1.05, up, d / 2 + 2.32, 1.1, 0.9, 0.12, WOOD);
++  for (const a of [-4.54, 1.54]) s.block(a, up, d / 2 + 1.2, 0.12, 0.9, 2.4, WOOD);
++  s.block((x0 + x1) / 2, up, z1 + 0.06, x1 - x0, 0.9, 0.12, WOOD);
++  s.room(0, 0, w, d, h, 0.7);
++  s.room(0, 0, w, d, 2.9, 0.8, up);
++  s.lamp(-1, 2.7, 1.6, 6, 5.5);
++  s.lamp(-3.4, up + 2.2, 1, 5, 5);
++  s.table(-2.6, 1.9, 1.7, 1);
++  s.bed(-3.7, 2.2, 0, up);
++  s.decor('locker', 4.3, 3.1, 1, -Math.PI / 2, up);
++  // To throw down at somebody.
++  s.loft('coconut', -3.9, d / 2 + 1.7, up);
++  s.loft('coconut', -3.4, d / 2 + 1.9, up);
++  return s;
++}
++
+ export const KINDS: Kind[] = [
+   {
+     name: 'Lighthouse', flat: 14, coast: 21,
+@@ -259,7 +316,9 @@
+       for (let i = 0; i < n; i++) {
+         const a = Math.PI + (i / (n - 1) - 0.5) * 3.9;
+         const c = s.at(sin(a) * 12.8, cos(a) * 12.8);
+-        hut('Fishing Village', rng, c.x, c.z, out + a + Math.PI + (rng() - 0.5) * 0.5, s.y, (first + i * 3) % ROOMS.length);
++        // The second one has an upstairs.
++        if (i === 1) tallHouse('Fishing Village', rng, c.x, c.z, out + a + Math.PI, s.y);
++        else hut('Fishing Village', rng, c.x, c.z, out + a + Math.PI + (rng() - 0.5) * 0.5, s.y, (first + i * 3) % ROOMS.length);
+       }
+       // One long table, laid for one.
+       s.table(0, 0, 6.4, 1.3, 0.2, 0);
+@@ -549,8 +608,28 @@
+       s.room(-3.75, 0, 11.5, d, h);
+       s.room(5.75, 0, 7.5, d, h);
+       s.corner(7.85, 4.35, -2.36);
+-      s.block(0, h, 0, w + 0.5, 0.35, d + 0.5, mint);
+-      s.block(-4, h + 0.35, 2.9, 6.6, 2.5, 5.6, pale);
++      // The floor above, with a hole over the stairs and one where it fell in on a bed.
++      const up = h + 0.35;
++      const [l, r, far, near] = [-w / 2 - 0.25, w / 2 + 0.25, -d / 2 - 0.25, d / 2 + 0.25];
++      const slab = (x0: number, x1: number, z0: number, z1: number) => s.block((x0 + x1) / 2, h, (z0 + z1) / 2, x1 - x0, 0.35, z1 - z0, mint);
++      slab(WELL.x1, r, far, near);
++      slab(l, WELL.x0, far, near);
++      slab(WELL.x0, WELL.x1, WELL.z1, near);
++      slab(WELL.x0, WELL.x1, FELL.z1, WELL.z0);
++      slab(WELL.x0, WELL.x1, far, FELL.z0);
++      slab(WELL.x0, FELL.x0, FELL.z0, FELL.z1);
++      slab(FELL.x1, WELL.x1, FELL.z0, FELL.z1);
++      s.in(-2.5, -0.64, Math.PI, () => s.stairs(0, 0, 12, 0.32, 0.4, 1.6, pale, 0, true));
++      s.climb([-1.7, -0.64], [-7.6, -0.64], up);
++      s.climb([-w / 2 - 1.2, -6.1], [-w / 2 - 1.2, 3.7], up);
++      // The closed ward: in by the stairs or the iron ones outside, out by either, through the floor, or over the roof.
++      s.wall(-3.75, d / 2, 11.5, 3, white, false, [windowAt(-3.9), windowAt(4.1)], up);
++      s.wall(-3.75, -d / 2, 11.5, 3, white, false, [windowAt(-3.9), windowAt(3.4)], up);
++      s.wall(-w / 2, 0, d, 3, white, true, [doorAt(3.7, 2.1, 2.75), windowAt(-2.6)], up);
++      s.wall(2, 0, d, 3, white, true, [doorAt(3.2, 2.1, 2.75), windowAt(-2.8)], up);
++      s.wall(-3.9, 2.7, 5, 3, pale, false, [], up);
++      s.block(-3.75, up + 3, 0, 12, 0.3, d + 0.5, mint);
++      s.room(-3.75, 0, 11.5, d, 3, 1, up);
+       s.block(6.8, 0, d / 2 + 5.4, 4, 2.1, 1.9, '#f0f0f1', { turn: -2.7 });
+       s.trim(-4, h + 0.35, d / 2, 0.8, 2.4, 0.4, '#ef4d5a');
+       s.trim(-4, h + 1.15, d / 2 + 0.02, 2.4, 0.8, 0.4, '#ef4d5a');
+@@ -561,17 +640,21 @@
+       for (const z of [2.8, 4.6]) s.trim(-w / 2 - 2.15, 0, z, 0.14, h + 1.2, 0.14, STEEL);
+       s.trim(-w / 2 - 2.15, h + 1.1, 3.7, 0.1, 0.1, 1.9, STEEL);
+       s.solid(5.4, h + 0.3, -2, 2, 2.2, 2);
+-      s.solid(1.4, h + 0.3, 1, 1.4, 0.8, 1.1);
+-      s.loose('crate', -8.4, -4.6, h + 0.9);
++      s.solid(7.4, h + 0.3, 3.2, 1.4, 0.8, 1.1);
++      s.solid((WELL.x0 + WELL.x1) / 2, up, WELL.z1 + 0.09, WELL.x1 - WELL.x0, 0.9, 0.12);
++      s.solid(WELL.x1 + 0.06, up, (WELL.z0 + WELL.z1) / 2, 0.12, 0.9, WELL.z1 - WELL.z0);
++      s.loose('crate', 1.1, -0.9, up + 0.05);
+       // The ward: three beds. Between the last one and the door the curtain is drawn, and it is not empty.
+-      for (const x of [-8.2, -5.2, -1.65]) s.bed(x, -4.6, 0, 0.15, true);
++      for (const x of [-8.2, -1.65]) s.bed(x, -4.6, 0, 0.15, true);
++      s.bed(-8.2, -4.6, 0, up, true);
++      s.bed(0.7, -4.6, 0, up, true);
++      s.loft('bandage', -4.4, 4.6, up);
+       s.decor('dummy', -1.65, -4.4, 1, 0, 0.6);
+       // Open on the side of the other beds, or it would be a place no killer gets into.
+       s.solid(-0.85, 0.15, -4.55, 0.1, 2.3, 2.5);
+       s.solid(-1.25, 0.15, -3.25, 0.9, 2.3, 0.1);
+       s.decor('locker', -8.95, -1.2, 1, Math.PI / 2, 0.15);
+-      s.cupboard(-6.6, -0.17, Math.PI, 0.15, 1.9, 0.95, mint);
+-      s.fallenChair(-4.4, -1.8, 0.7);
++            s.fallenChair(-4.4, -1.8, 0.7);
+       // Reception: a counter to stand behind, the files, and a row of chairs for those who waited.
+       s.dressed(() => s.block(-7.4, 0.15, 3.1, 3.2, 1.05, 0.75, '#9fb3ae'));
+       s.cupboard(-7.4, 0.78, 0, 0.15, 2.6, 1.7, STEEL);
+--- a/src/sim/move.ts
++++ b/src/sim/move.ts
+@@ -71,7 +71,7 @@
+   guise?: number;
+   /** What the totem asks (weight.ts). An answer must not turn the body, or everybody could see which one it was. */
+   deal?: number;
+-  /** What the hands hold on to: a prop's number, or PERSON + a player's id, or -1. */
++  /** What the hands hold on to: a prop's number, or PERSON + a player's id, or -1. AIMS: the musket is at the cheek. */
+   grip: number;
+   heldBy: number;
+   grounded: boolean;
+@@ -92,10 +92,14 @@
+ }
+ 
+ export const PERSON = 1000;
++/** In `grip`, which everybody is told anyway: so a friend and the killer see it, and it costs no message. */
++export const AIMS = -2;
+ /** Ticks from the spark to the shot, and from the shot until the hands are steady. */
+ export const FUSE = 24;
+ export const KICKED = 40;
+ const KICK = 4.5;
++/** Seconds the kick holds you up. */
++export const JOLT = 0.16;
+ 
+ /** Falling is quicker than rising, and letting go of the key early cuts a jump short. */
+ const RISE = 23;
+@@ -137,6 +141,7 @@
+   if (p.grip >= 0) v *= 0.7;
+   // Nobody runs with a burning fuse at their cheek.
+   if (p.fuse > 0) v *= 0.45;
++  else if (p.grip === AIMS) v *= 0.55;
+   if (p.heldBy >= 0) v *= 0.35;
+   return v;
+ }
+@@ -208,7 +213,7 @@
+ 
+   // Nobody runs backwards. Looking over your shoulder costs you speed.
+   const facing = input.first ? dx * sin(p.aim) + dz * cos(p.aim) : 1;
+-  const sprinting = wants > 0.1 && input.sprint && !p.tired && upright && !flat && p.pose !== Pose.low && facing > -0.5;
++  const sprinting = wants > 0.1 && input.sprint && !p.tired && upright && !flat && p.pose !== Pose.low && p.grip !== AIMS && facing > -0.5;
+   // Pressing against a wall or a crate costs no breath, only going fast does.
+   const pace = Math.min(p.pose === Pose.swim ? 2.4 : 9, topSpeed(p, false, bloodMoon));
+   tire(p, sprinting && hypot(p.vx, p.vz) > pace * 1.05, dt);
+@@ -217,7 +222,7 @@
+   const top = steer(p, go, sprinting, facing, bloodMoon);
+ 
+   // --- Which way to face ---
+-  const looking = p.face > 0 || p.grip >= 0;
++  const looking = p.face > 0 || p.grip >= 0 || p.grip === AIMS;
+   if (input.first && !flat) p.yaw = p.aim;
+   else if (!flat && (looking || wants)) {
+     const want = looking ? p.aim : atan2(dx, dz);
+@@ -259,7 +264,7 @@
+   p.fuse = -KICKED;
+   p.vx -= sin(p.aim) * KICK;
+   p.vz -= cos(p.aim) * KICK;
+-  p.stun = Math.max(p.stun, 0.16);
++  p.stun = Math.max(p.stun, JOLT);
+ }
+ 
+ /** Gets up from a slide, and ducks under low things, such as the top of a window. */
+@@ -707,3 +712,5 @@
+ 
+ /** Distance that also counts height, so floors above and below are out of reach. */
+ export const reach = (a: Vec2 & { y: number }, b: Vec2 & { y: number }) => dist(a, b) + Math.max(0, Math.abs(a.y - b.y) - 1.4);
++
++export const climbing = (p: { pose: number }) => p.pose === Pose.climb;
+--- a/src/sim/musket.ts
++++ b/src/sim/musket.ts
+@@ -6,7 +6,7 @@
+ import type { Item, Player, World } from './game';
+ import { CAMP, DOCK, PLACES, SPARE, clamp, dist, floorAt, landHeight, makeRng, movable, gapTo, solidsAt, type Vec2 } from './island';
+ import { cos, sin } from './exact';
+-import { FUSE, Pose, heightOf, radiusOf, type Input } from './move';
++import { AIMS, FUSE, JOLT, Pose, heightOf, radiusOf, type Input } from './move';
+ import { spotFor, unsteady } from './arrive';
+ import { gripped } from './bored';
+ 
+@@ -29,6 +29,8 @@
+ export const HORNS = 2;
+ /** People on a slow line shoot at what they saw. Not at what was there longer ago than this, in ticks. */
+ export const LATE = 15;
++/** From the hip the ball goes up to this far beside the dot, in radians: sure at a few steps, a gamble at twenty metres. Aimed it goes where the dot is. */
++export const SPREAD = 0.05;
+ /** A ball is not much, but a miss by a hair feels like a mistake of the game. */
+ const BALL = 0.12;
+ 
+@@ -36,6 +38,21 @@
+ 
+ export const isGun = (i: { kind: string } | undefined): boolean => i?.kind === 'musket';
+ export const gunOf = (w: { items: Item[] }, p: { carry: number }): Item | undefined => (isGun(w.items[p.carry]) ? w.items[p.carry] : undefined);
++
++/**
++ * Brings it up to the cheek while the hands hold on (`grab`), and down again. Asked after every `movePlayer` by the host and by the
++ * shooter's own browser, with the same answer. An empty one comes up too. A jump, a fall, water or a blow takes it down.
++ */
++export function raise(w: { items: Item[]; phase: string }, p: Player, input: Input): void {
++  // The kick of the shot itself does not.
++  const steady = p.stun <= 0 || (p.fuse < 0 && p.stun <= JOLT);
++  const can = input.grab && p.role !== 'killer' && !!gunOf(w, p) && w.phase === 'play' && p.status === 'up' && steady && p.limp <= 0 && p.hiding < 0 && p.heldBy < 0
++    && (p.grounded || p.coyote > 0) && (p.pose === Pose.stand || p.pose === Pose.low);
++  if (can) {
++    p.grip = AIMS;
++    p.tilt = input.pitch;
++  } else if (p.grip === AIMS) p.grip = -1;
++}
+ 
+ /** Lights the fuse. Asked by the host and by the shooter's own browser, with the same answer. */
+ export function light(w: { items: Item[]; phase: string }, p: Player, input: Input): boolean {
+@@ -113,7 +130,7 @@
+   load(w: World, p: Player, dt: number): 'ram' | 'loaded' | undefined {
+     const gun = gunOf(w, p);
+     const can = gun && !gun.loaded && p.powder > 0 && p.fuse === 0 && p.role !== 'killer' && p.status === 'up' && p.stun <= 0 && p.limp <= 0
+-      && p.speed < 0.4 && p.grounded && p.pose !== Pose.swim && p.heldBy < 0;
++      && p.speed < 0.4 && p.grounded && p.pose !== Pose.swim && p.heldBy < 0 && p.grip !== AIMS;
+     if (!can) {
+       p.ram = 0;
+       return undefined;
+@@ -132,8 +149,16 @@
+   /** The ball, from the shooter's eyes along the dot. From behind, input.ts has turned the aim to what is under it. */
+   fire(w: World, p: Player, input: Input): Shot {
+     const from = { x: p.x, y: p.y + (p.pose === Pose.low ? 0.72 : 1.5), z: p.z };
+-    const flat = cos(input.pitch);
+-    const [dx, dy, dz] = [sin(input.yaw) * flat, -sin(input.pitch), cos(input.yaw) * flat];
++    let { yaw, pitch } = input;
++    if (p.grip !== AIMS) {
++      // Only the host fires, so nobody has to guess it. The same match gives the same shot.
++      const rng = makeRng((w.map ^ Math.round(w.time * 60)) >>> 0);
++      const [way, off] = [rng() * 6.283, Math.sqrt(rng()) * SPREAD];
++      yaw += cos(way) * off;
++      pitch += sin(way) * off;
++    }
++    const flat = cos(pitch);
++    const [dx, dy, dz] = [sin(yaw) * flat, -sin(pitch), cos(yaw) * flat];
+     const end = (d: number) => ({ x: from.x + dx * d, y: from.y + dy * d, z: from.z + dz * d });
+     let far = flight(from, end(RANGE));
+     let hit = -1;
+--- a/src/sim/offer.ts
++++ b/src/sim/offer.ts
+@@ -8,7 +8,7 @@
+   type Item, type Player, type World,
+ } from './game';
+ import { BOAT, HIDING_SPOTS, LOCKS, clearLine, dist, landHeight, type Vec2, MAP, maskedOf } from './island';
+-import { PERSON, Pose, angleBetween, canTouch, heightOf, radiusOf, reach } from './move';
++import { AIMS, PERSON, Pose, angleBetween, canTouch, heightOf, radiusOf, reach } from './move';
+ import { HIMSELF, lineHolds, masked } from './gimmick';
+ import { gripped } from './bored';
+ import { gunOf } from './musket';
+@@ -256,7 +256,7 @@
+ /** What the hands could do: hit someone, grab a crate. */
+ export function handOffer(world: World, p: Player): Offer | undefined {
+   if (frozen(world, p) || p.status !== 'up' || p.hiding >= 0 || p.snared > 0) return undefined;
+-  if (p.role !== 'killer' && p.stun <= 0 && p.fuse === 0 && gunOf(world, p)?.loaded) {
++  if (p.role !== 'killer' && p.stun <= 0 && p.fuse === 0 && p.grip !== AIMS && gunOf(world, p)?.loaded) {
+     // Low in front of you, clear of what you aim at.
+     const at = { x: p.x + Math.sin(p.aim) * 2.4, z: p.z + Math.cos(p.aim) * 2.4, y: p.y + 0.4 };
+     return { key: 'hit', on: { kind: 'self', id: p.id }, at, does: 'ball', lesson: 'musket', text: 'Fire. Everybody hears it' };
+--- a/src/sim/path.ts
++++ b/src/sim/path.ts
+@@ -3,7 +3,7 @@
+  *
+  * Searches run a little at a time (see Planner), so a long walk never holds up a frame.
+  */
+-import { BLOCKED, BRIDGES, EDGE, GRID, HEIGHTS, MAP, PAVED, SPOTS, STEP, alongPier, dist, fits, floorHeight, landHeight, PIER_SIZE, type Vec2 } from './island';
++import { BLOCKED, BRIDGES, EDGE, GRID, HEIGHTS, MAP, PAVED, SPOTS, STEP, alongPier, dist, fits, floorHeight, landHeight, storey, PIER_SIZE, type Vec2 } from './island';
+ 
+ export interface Step extends Vec2 {
+   /** Reached by climbing through a window: stand here first, then go over there. */
+@@ -369,7 +369,14 @@
+   private nearest = 0;
+   private near = Infinity;
+ 
++  /** Going up: the stairs, or the search looks everywhere under the goal first. */
++  private climbs: { top: High; foot: High }[];
++  /** From upstairs to somewhere below: down first, whichever way. The squares know the rest. */
++  private off: boolean;
++
+   constructor(a: High, private b: High, private radius: number, private tall: number) {
++    this.off = !!storey(a) && !upstairs(b);
++    this.climbs = SPOTS.find((s) => s.climbs && dist(s, b) < 16 && Math.abs(s.climbs[0].top.y - b.y) < 1)?.climbs ?? [];
+     this.add(a, 0, -1);
+   }
+ 
+@@ -379,7 +386,8 @@
+     if (old !== undefined && old <= g) return;
+     this.best.set(key, g);
+     this.nodes.push({ x: p.x, y: p.y, z: p.z, g, from: parent });
+-    const togo = dist(p, this.b) + Math.abs(p.y - this.b.y) * 1.5;
++    let togo = dist(p, this.b) + Math.abs(p.y - this.b.y) * 1.5;
++    if (this.climbs.length && p.y < this.b.y - 1.2) togo = Math.min(...this.climbs.map(({ top, foot }) => (p.y < foot.y + 0.7 ? dist(p, foot) + dist(foot, top) : dist(p, top)) + Math.abs(p.y - top.y) * 1.5 + dist(top, this.b)));
+     if (togo < this.near) {
+       this.near = togo;
+       this.nearest = this.nodes.length - 1;
+@@ -393,7 +401,7 @@
+       if (left <= 0) return false;
+       const at = this.heap.pop();
+       const p = this.nodes[at];
+-      if (dist(p, this.b) < 0.6 && Math.abs(p.y - this.b.y) < 1) {
++      if ((dist(p, this.b) < 0.6 && Math.abs(p.y - this.b.y) < 1) || (this.off && !upstairs(p) && !BLOCKED[cellOf(p)])) {
+         this.end = at;
+         return true;
+       }
+--- a/src/sim/site.ts
++++ b/src/sim/site.ts
+@@ -176,6 +176,15 @@
+   room(x: number, z: number, w: number, d: number, h: number, dark = 1, y = 0): void {
+     this.spot.rooms.push({ x, z, w, d, y0: y, y1: y + h, dark });
+   }
++  /** See `climbs` of Spot. */
++  climb([fx, fz]: [number, number], [x, z]: [number, number], y: number): void {
++    (this.spot.climbs ??= []).push({ top: { ...this.at(x, z), y: this.y + y }, foot: { ...this.at(fx, fz), y: this.y } });
++  }
++
++  /** See `loft` of Spot. */
++  loft(kind: 'bandage' | 'coconut', x: number, z: number, y: number): void {
++    (this.spot.loft ??= []).push({ kind, ...this.at(x, z), y: this.y + y });
++  }
+   /** See `corner` of Spot. */
+   corner(x: number, z: number, turn: number): void {
+     this.spot.corner = { ...this.at(x, z), y: this.y + 0.15, turn: this.turn + turn };
+--- /dev/null
++++ b/src/sim/trees.ts
+@@ -0,0 +1,3 @@
++import type { Decor } from './island';
++export const UP = 1.5;
++export const perchOf = (_: number): Decor | undefined => undefined;
+--- a/src/touch.ts
++++ b/src/touch.ts
+@@ -51,6 +51,8 @@
+   word?: string;
+   /** Happens when the finger comes off, so it can aim first. */
+   aims?: boolean;
++  /** And holds the musket up to the cheek until then. */
++  sights?: boolean;
+ }
+ 
+ const EDGE_INK = '#24161a';
+@@ -230,10 +232,19 @@
+     for (const [b, deed] of this.pressed) {
+       b.classList.remove('down');
+       this.hands.lift(deed.key);
++      if (deed.sights) this.lower();
+     }
+     this.pressed.clear();
+     this.drop();
+   }
++
++  /** The thumb on Fire holds the gun up while it aims. Off it fires, and the gun stays up until the ball is out. */
++  private lower(after = 0): void {
++    clearTimeout(this.lowers);
++    if (after) this.lowers = setTimeout(() => this.lower(), after);
++    else this.hands.lift('Grab');
++  }
++  private lowers: ReturnType<typeof setTimeout> | undefined;
+ 
+   private drop(): void {
+     if (this.gripping) this.hands.lift('KeyQ');
+@@ -323,6 +334,7 @@
+       b.classList.remove('down');
+       if (deed.aims && meant) this.hands.press(deed.key);
+       this.hands.lift(deed.key);
++      if (deed.sights) this.lower(meant ? 550 : 0);
+     }
+   }
+ 
+@@ -337,7 +349,17 @@
+     b.dataset.finger = String(e.pointerId);
+     b.classList.add('down');
+     buzz(8);
++    // Jumping takes the gun down, and the shot with it.
++    if (b === this.jump) for (const [other, { sights }] of this.pressed) if (sights) {
++      this.pressed.delete(other);
++      other.classList.remove('down');
++      this.lower();
++    }
+     this.pressed.set(b, deed);
++    if (deed.sights) {
++      clearTimeout(this.lowers);
++      this.hands.press('Grab');
++    }
+     if (deed.key === 'KeyQ') {
+       if (this.gripping) this.drop();
+       else {
+@@ -408,7 +430,7 @@
+     const carry: Deed | undefined = friend && { key: 'KeyQ', picture: `${icon(friend.does)}<em>${icon(friend.uses!)}</em>`, name: friend.text, tone: 'gold', lesson: friend.lesson, word: friend.text };
+     const spare = p.role === 'traitor' && !p.caught ? this.toss : this.trick;
+     this.set(this.toss, carry && spare === this.toss ? carry : !up || !mayAct ? undefined
+-      : held?.kind === 'musket' && p.role !== 'killer' ? held.loaded ? { key: 'Click', picture: portrait('ball'), name: 'Fire', tone: 'red', aims: true, lesson: 'musket', word: 'Fire' } : undefined
++      : held?.kind === 'musket' && p.role !== 'killer' ? held.loaded ? { key: 'Click', picture: portrait('ball'), name: 'Fire', tone: 'red', aims: true, sights: true, lesson: 'musket', word: 'Fire' } : undefined
+       : held ? { key: 'Click', picture: icon('throw'), name: 'Throw', tone: 'plain', aims: true, lesson: 'toss', word: 'Throw' }
+       : p.role === 'survivor' && p.food > 0 ? { key: 'KeyF', picture: icon('coconut'), name: 'Throw food', tone: 'plain', aims: true, lesson: 'lob', word: 'Throw' } : undefined);
+     const trick = !up || !mayAct || p.carry >= 0 || p.grip >= 0 ? '' : p.role === 'killer' ? world.killerLook : p.role === 'traitor' && !p.caught ? 'whisper' : '';
+--- a/src/who.ts
++++ b/src/who.ts
+@@ -4,7 +4,7 @@
+  */
+ import { act } from './acts';
+ import type { KillerLook, Role } from './sim/game';
+-import { capOf, type Deed } from './settings';
++import { capOf, capsOf, type Deed } from './settings';
+ import { icon as sign } from './ui';
+ 
+ export type Who = 'survivor' | 'traitor' | KillerLook;
+@@ -16,6 +16,8 @@
+ 
+ /** The key as it is now. The mouse and its buttons are drawn by ui.ts. */
+ export const capFor = (key: Deed): string => `<kbd>${capOf(key, sign)}</kbd>`;
++/** With the second key, for whoever has no right button to hold. */
++export const capsFor = (key: Deed): string => capsOf(key, sign).map((cap) => `<kbd>${cap}</kbd>`).join('');
+ 
+ interface Can { picture: string; badge?: string; word: string; key?: Deed }
+ const HIT: Can = { key: 'Click', picture: 'swipe', word: 'Hit' };

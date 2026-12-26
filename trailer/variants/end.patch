@@ -1,0 +1,493 @@
+--- /dev/null
++++ b/src/endshot.ts
+@@ -0,0 +1,115 @@
++/** Film only: a hut with a desk and a fat old computer. */
++import * as THREE from 'three';
++import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
++import { ball, box, shape, solid, surface, tube, rand } from './render/kit';
++import { SMOOTH, WOOD_X, WOOD_Z } from './render/patterns';
++import { crowd } from './render/stage';
++import { makeLantern } from './render/things';
++
++type V = [number, number, number];
++const TOP = 0.56;
++const soft = (x: number, y: number, z: number, r = 0.03) => new RoundedBoxGeometry(x, y, z, 4, r);
++const CREAM = '#d9c79c', TAN = '#b79c6c', DARK = '#2a211c', RED = '#c0392f', GREEN = '#6aa84f', GOLD = '#e3a83c', BLUE = '#3f86a3', PINK = '#e58aa6';
++
++export function makeDesk() {
++  const root = new THREE.Group(), parts: THREE.BufferGeometry[] = [];
++  const plank = (long: number, tall: number, deep: number, at: V, i: number, dim = 1, turn: V = [0, 0, 0]) => {
++    const c = new THREE.Color(dim > 1.3 ? '#83613f' : '#7a6845').multiplyScalar((0.75 + 0.4 * rand(i * 7 + 3)) * dim);
++    parts.push(shape(soft(long, tall, deep, Math.min(0.018, tall * 0.3)), c, turn[1] ? WOOD_Z : WOOD_X, { at, turn: [turn[0], turn[1], turn[2] + (rand(i) - 0.5) * 0.012] }));
++  };
++  // Floor, back wall with a window, side walls, roof.
++  for (let i = 0; i < 12; i++) plank(4.9, 0.05, 0.3, [0, 0.015, -1.1 + i * 0.31], i, 0.8);
++  const W = { x0: 0.12, x1: 1.2, y0: 1.23, y1: 2.1 };
++  for (let i = 0; i < 9; i++) {
++    const y = 0.17 + i * 0.3, hole = y + 0.15 > W.y0 && y - 0.15 < W.y1;
++    if (!hole) plank(4.9, 0.29, 0.07, [0, y, -1.15], 20 + i, 0.8);
++    else { plank(W.x0 + 2.45, 0.29, 0.07, [(W.x0 - 2.45) / 2, y, -1.15], 40 + i, 0.8); plank(2.45 - W.x1, 0.29, 0.07, [(W.x1 + 2.45) / 2, y, -1.15], 60 + i, 0.8); }
++    for (const s of [-1, 1]) plank(3.4, 0.29, 0.07, [s * 2.4, y, 0.5], 80 + i * 2 + s, 0.7, [0, Math.PI / 2, 0]);
++  }
++  for (let i = 0; i < 11; i++) plank(4.9, 0.05, 0.32, [0, 2.75, -1.1 + i * 0.33], 120 + i, 0.6);
++  // Dark behind the gaps between the boards.
++  const back = (x0: number, x1: number, y0: number, y1: number) => parts.push(shape(box(x1 - x0, y1 - y0, 0.02), '#0d0b0a', SMOOTH, { at: [(x0 + x1) / 2, (y0 + y1) / 2, -1.2] }));
++  back(-2.5, W.x0 - 0.02, 0, 2.8); back(W.x1 + 0.02, 2.5, 0, 2.8); back(W.x0 - 0.02, W.x1 + 0.02, 0, W.y0 - 0.02); back(W.x0 - 0.02, W.x1 + 0.02, W.y1 + 0.02, 2.8);
++  for (const s of [-1, 1]) parts.push(shape(box(0.02, 2.8, 3.4), '#0d0b0a', SMOOTH, { at: [s * 2.46, 1.4, 0.5] }));
++  parts.push(shape(box(5, 0.02, 3.8), '#0d0b0a', SMOOTH, { at: [0, -0.02, 0.6] }));
++  // The frame of the window, crooked.
++  const wx = (W.x0 + W.x1) / 2, wy = (W.y0 + W.y1) / 2, ww = W.x1 - W.x0, wh = W.y1 - W.y0;
++  plank(ww + 0.3, 0.12, 0.16, [wx, W.y0 - 0.02, -1.08], 140, 1.25); plank(ww + 0.24, 0.1, 0.13, [wx, W.y1 + 0.02, -1.08], 141, 1.2);
++  plank(wh + 0.1, 0.1, 0.13, [W.x0 - 0.02, wy, -1.08], 142, 1.2, [0, 0, Math.PI / 2]); plank(wh + 0.1, 0.1, 0.13, [W.x1 + 0.02, wy, -1.08], 143, 1.15, [0, 0, Math.PI / 2]);
++  // The desk: three boards on a crate and two posts.
++  for (let i = 0; i < 3; i++) plank(1.5, 0.06, 0.335, [-0.09, TOP - 0.03, -0.34 + i * 0.345], 150 + i, 1.5);
++  for (const z of [-0.36, 0.36]) plank(TOP - 0.06, 0.08, 0.08, [0.58, (TOP - 0.03) / 2, z], 160 + z * 10, 1.1, [0, 0, Math.PI / 2]);
++  // A closed chest, one board on the other.
++  parts.push(shape(box(0.6, 0.5, 0.6), '#2b2018', SMOOTH, { at: [-0.47, 0.275, 0] }));
++  for (let k = 0; k < 3; k++) for (const z of [-1, 1]) { plank(0.64, 0.166, 0.03, [-0.47, 0.123 + k * 0.166, z * 0.31], 170 + k, 1.45); plank(0.62, 0.166, 0.03, [-0.47 + z * 0.31, 0.123 + k * 0.166, 0], 180 + k, 1.4, [0, Math.PI / 2, 0]); }
++  for (const x of [-0.75, -0.19]) plank(0.5, 0.07, 0.035, [x, 0.289, 0.325], 200 + x * 10, 1.7, [0, 0, Math.PI / 2]);
++  // A low crate to sit on: its top is what the body is told.
++  plank(0.4, 0.2, 0.42, [0.99, 0.14, -0.06], 190, 1.35); plank(0.44, 0.04, 0.46, [0.99, 0.24, -0.06], 191, 1.6);
++  root.add(solid(parts, surface));
++
++  // The computer.
++  const pc = new THREE.Group(), p: THREE.BufferGeometry[] = [];
++  const put = (g: THREE.BufferGeometry, c: string, at: V, turn: V = [0, 0, 0], size: V | number = 1) => p.push(shape(g, c, SMOOTH, { at, turn, size }));
++  put(soft(0.8, 0.66, 0.2, 0.06), CREAM, [0, 0.42, 0]);
++  put(soft(0.66, 0.53, 0.26, 0.07), CREAM, [0, 0.42, -0.2]); put(soft(0.46, 0.36, 0.2, 0.06), TAN, [0, 0.41, -0.37]);
++  put(tube(0.13, 0.2, 0.08, 20), TAN, [0, 0.07, -0.08]); put(soft(0.46, 0.04, 0.34, 0.02), TAN, [0, 0.02, -0.08]);
++  // Rim round the glass.
++  for (const s of [-1, 1]) { put(soft(0.68, 0.035, 0.05, 0.016), TAN, [0, 0.455 + s * 0.25, 0.1]); put(soft(0.035, 0.53, 0.05, 0.016), TAN, [s * 0.335, 0.455, 0.1]); }
++  put(ball(0.02, 12), RED, [0.3, 0.145, 0.1]); put(tube(0.024, 0.024, 0.03, 14), TAN, [0.22, 0.145, 0.1], [Math.PI / 2, 0, 0]); put(tube(0.024, 0.024, 0.03, 14), TAN, [0.15, 0.145, 0.1], [Math.PI / 2, 0, 0]);
++  for (let i = 0; i < 5; i++) put(box(0.018, 0.045, 0.02), DARK, [-0.05 + i * 0.032, 0.145, 0.095]);
++  // Stickers: a flower, a banana, a star of leaves, a heart of stone.
++  const flat = (x: number, y: number, r: number, c: string, z = 0.102) => put(tube(r, r, 0.006, 20), c, [x, y, z], [Math.PI / 2, 0, 0]);
++  for (let i = 0; i < 5; i++) flat(-0.29 + Math.sin(i * 1.257) * 0.028, 0.15 + Math.cos(i * 1.257) * 0.028, 0.02, PINK); flat(-0.29, 0.15, 0.016, GOLD, 0.105);
++  flat(-0.19, 0.143, 0.032, BLUE); flat(-0.19, 0.143, 0.02, CREAM, 0.105);
++  // On its side, towards the camera.
++  const side = (y: number, z: number, r: number, c: string, up = 0) => put(tube(r, r, 0.006, 20), c, [-0.402 - up, y, z], [0, 0, Math.PI / 2]);
++  side(0.55, 0, 0.06, GREEN); side(0.55, 0, 0.035, GOLD, 0.003); side(0.3, 0.01, 0.05, RED); side(0.3, 0.01, 0.026, CREAM, 0.003);
++  // A little totem on top watches over it.
++  put(soft(0.1, 0.15, 0.09, 0.02), '#8b8375', [0.2, 0.82, -0.02], [0, 0.12, 0]); put(soft(0.115, 0.03, 0.1, 0.012), '#6f685d', [0.2, 0.855, -0.015], [0, 0.12, 0]); put(ball(0.05, 12), '#5c7a3a', [0.2, 0.895, -0.02], [0, 0, 0], [1.1, 0.4, 1]);
++  for (const s of [-1, 1]) put(ball(0.013, 10), '#ffd27a', [0.206 + s * 0.022, 0.825, 0.026]);
++  pc.add(solid(p, surface));
++  // The glass, a little round.
++  const glass = new THREE.PlaneGeometry(0.635, 0.465, 24, 18), g = glass.attributes.position;
++  for (let i = 0; i < g.count; i++) g.setZ(i, 0.022 * (1 - (g.getX(i) / 0.32) ** 2) * (1 - (g.getY(i) / 0.235) ** 2));
++  glass.computeVertexNormals();
++  const canvas = Object.assign(document.createElement('canvas'), { width: 1280, height: 938 });
++  const page = new THREE.CanvasTexture(canvas); page.colorSpace = THREE.SRGBColorSpace; page.anisotropy = 8;
++  const screen = new THREE.Mesh(glass, new THREE.MeshBasicMaterial({ map: page, fog: false }));
++  screen.position.set(0, 0.455, 0.104);
++  pc.add(screen);
++  pc.position.set(-0.2, TOP, -0.02);
++  pc.rotation.y = 0.8;
++  root.add(pc);
++
++  // Keyboard and mouse, coconut, wire.
++  const k: THREE.BufferGeometry[] = [], add = (g2: THREE.BufferGeometry, c: string, at: V, turn: V = [0, 0, 0], size: V | number = 1) => k.push(shape(g2, c, SMOOTH, { at, turn, size }));
++  const KX = 0.53, KZ = -0.13;
++  add(soft(0.19, 0.035, 0.42, 0.014), CREAM, [KX, TOP + 0.022, KZ], [0, 0, 0.08]);
++  for (let r = 0; r < 4; r++) for (let c = 0; c < 9; c++) if (!(r === 0 && c > 2 && c < 7)) add(soft(0.032, 0.02, 0.036, 0.007), (c * 3 + r * 5) % 11 === 0 ? RED : (c + r) % 7 === 3 ? BLUE : '#efe3c4', [KX + 0.062 - r * 0.041, TOP + 0.05 - (r - 1.5) * 0.0033, KZ - 0.176 + c * 0.044], [0, 0, 0.08]);
++  add(soft(0.032, 0.02, 0.17, 0.007), '#efe3c4', [KX + 0.062, TOP + 0.055, KZ], [0, 0, 0.08]);
++  // Coconut with a straw, half drunk.
++  const C: V = [0.18, TOP, 0.38];
++  add(ball(0.095, 20), '#5b3d26', [C[0], C[1] + 0.082, C[2]], [0, 0, 0], [1, 0.88, 1]); add(tube(0.062, 0.062, 0.012, 20), '#f3ead2', [C[0], C[1] + 0.162, C[2]]); add(tube(0.045, 0.045, 0.014, 20), '#c9d6c6', [C[0], C[1] + 0.163, C[2]]);
++  add(tube(0.009, 0.009, 0.2, 10), RED, [C[0] + 0.02, C[1] + 0.235, C[2]], [0, 0, -0.25]); add(tube(0.009, 0.009, 0.07, 10), '#f3ead2', [C[0] + 0.076, C[1] + 0.335, C[2]], [0, 0, -1.2]);
++  // Bananas for later.
++  root.add(solid(k, surface));
++  const mouse = new THREE.Group();
++  mouse.add(solid([shape(ball(0.05, 18), CREAM, SMOOTH, { at: [0, 0.016, 0], size: [1.25, 0.62, 0.85] }), shape(box(0.004, 0.012, 0.05), DARK, SMOOTH, { at: [-0.02, 0.043, 0] })], surface));
++  mouse.position.set(0.52, TOP + 0.002, 0.22);
++  root.add(mouse);
++  const lamp = makeLantern();
++  lamp.position.set(-0.68, TOP + 0.3, -0.36);
++  root.add(lamp);
++  // Two eyes in the dark. They open.
++  const eyes = new THREE.Group(), white = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.4, 2.3), fog: false });
++  for (const s of [-1, 1]) { const e = new THREE.Mesh(ball(0.055, 18), white); e.position.x = s * 0.085; e.scale.z = 0.3; eyes.add(e); }
++  root.add(eyes);
++  // Whoever they belong to: a hood and shoulders, darker than the dark.
++  const him = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 4.2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { much: { value: 0 } },
++    vertexShader: 'varying vec2 at; void main() { at = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
++    fragmentShader: 'varying vec2 at; uniform float much; void main() { gl_FragColor = vec4(0.0012, 0.001, 0.0012, much * (1.0 - smoothstep(0.12, 1.0, length(at)))); }' }));
++  root.add(him);
++  root.traverse((o) => (o.frustumCulled = false));
++  return { him, root, pc, screen, page, canvas, mouse, lamp, eyes, TOP };
++}
++Object.assign(window, { makeDesk, THREE, crowd });
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -1,4 +1,5 @@
+ import './kept';
++import './endshot';
+ import { swallowing } from './sim/meal';
+ import './carry';
+ import { garland } from './garland';
+--- a/src/render/motion.ts
++++ b/src/render/motion.ts
+@@ -67,6 +67,11 @@
+   }
+ }
+ 
++/** A lantern from its ring to its foot, and a little air. */
++const LANTERN = 0.61;
++/** How far the arms hang off the body, in radians, where it is not the usual. */
++const OFF: Record<string, number> = { 1: 0.15, 2: 0.24, 3: 0.17 };
++
+ /** What someone feels, worked out from the whole match. */
+ export interface Mood {
+   /** 0 calm, 1 terrified. */
+@@ -86,6 +91,8 @@
+   tend?: Player;
+   /** Sits on something this high over the floor (finale.ts). */
+   bench?: number;
++  /** Film only: hands on a desk, from the ground under the body. */
++  desk?: { l: number[]; r: number[]; lean: number; head: number; signs?: { push?: number; curl: number; ahead: number[]; back: number[] }[] };
+   /** Goes up the boards on a trunk, and has come this far. */
+   boards?: number;
+   /** For faces.ts: the match, and how loud this person is heard speaking, 0 to 1. */
+@@ -221,13 +228,13 @@
+ const W = { v: 0, stride: 1, duty: 2, lift: 3, crouch: 4, lean: 5, arm: 6, rest: 7, elbow: 8, hips: 9, chest: 10, hunch: 11 } as const;
+ const WAYS: Record<string, Row12[]> = {
+   people: [
+-    [0, 0.55, 0.64, 0.04, 0.012, 0, 0.08, 0.02, 0.24, 0.04, 0.07, 0.03],
+-    [1.2, 0.85, 0.6, 0.05, 0.018, 0.01, 0.22, 0.02, 0.3, 0.06, 0.13, 0.03],
+-    [2.4, 1.28, 0.4, 0.08, 0.03, 0.04, 0.28, -0.14, 0.55, 0.07, 0.15, 0.035],
++    [0, 0.55, 0.64, 0.04, 0.012, 0, 0.08, 0.0, 0.16, 0.04, 0.07, 0.03],
++    [1.2, 0.85, 0.6, 0.05, 0.018, 0.01, 0.34, 0.0, 0.2, 0.06, 0.13, 0.03],
++    [2.4, 1.28, 0.4, 0.08, 0.03, 0.04, 0.42, -0.04, 0.18, 0.07, 0.15, 0.035],
+     // A brisk walk: these legs are too short for one without air between the steps, so the body above them stays upright.
+-    [4.4, 2.3, 0.18, 0.11, 0.008, 0.065, 0.32, -0.16, 0.5, 0.1, 0.19, 0.035],
++    [4.4, 2.3, 0.18, 0.11, 0.008, 0.065, 0.46, -0.07, 0.2, 0.1, 0.19, 0.035],
+     // Flat out: longer, folded knees, elbows up.
+-    [7, 2.75, 0.175, 0.28, 0.045, 0.33, 0.56, -0.48, 1.35, 0.11, 0.26, 0.06],
++    [7, 2.75, 0.175, 0.28, 0.045, 0.33, 0.76, -0.62, 1.62, 0.11, 0.26, 0.06],
+   ],
+   // Slow, heavy, upright. Boots stay low.
+   fisherman: [
+@@ -509,6 +516,8 @@
+     for (let n = 0; n < 12; n++) this.way[n] = lerp(list[i][n], list[i + 1][n], t);
+     // Longer legs, longer steps.
+     this.way[W.stride] *= clamp((this.leg / (this.killer ? 0.37 : 0.41)) ** (this.killer ? 0.6 : 0.9), this.killer ? 0.85 : 0.74, 1.2);
++    // Nobody keeps in step with anybody.
++    if (!this.killer) this.way[W.stride] *= 0.95 + 0.034 * (this.key.charCodeAt(0) & 3);
+   }
+   static ground: (x: number, z: number, y: number, stairs?: number) => number = (_x, _z, y) => y;
+   /** From 0 to 1: they walk on stairs. */
+@@ -526,6 +535,10 @@
+     this.acting = new Acting(f, key, this.killer);
+     this.g = GAITS[key] ?? PEOPLE;
+     this.seed = hash(key.length * 7 + key.charCodeAt(0));
++    this.own = [0, 1].map((s) => {
++      const luck = (n: number) => hash(this.seed * 61 + s * 7.7 + n * 3.1) - 0.5;
++      return { bend: 0.14 * luck(1), open: 0.12 * luck(2), out: OFF[key] ?? 0.13, wide: 1 + 0.3 * luck(3), late: 0.3 * luck(4), at: 40 * luck(5) };
++    });
+     this.feet = [0, 1].map(() => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, up: 0, over: 0, aside: 0, down: true, u: 1, ax: 0, az: 0, bx: 0, bz: 0, tx: 0, tz: 0, step: 0, long: 0.2, hill: 0, tilt: 0, flat: 0 }));
+     this.rag = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }));
+   }
+@@ -764,6 +777,8 @@
+     else if (mode === 'ground' && (this.arms === 'kneel' || this.arms === 'dazed') && p.stun <= (this.killer ? 0.2 : 0.17)) this.landFeet(root, p, this.arms);
+ 
+     this.stand();
++    this.seated = false;
++    Object.assign(this.lampArm, { open: 0.1, bend: 0.2, out: 0.25 });
+     // The sea lies at 0. With the feet on the bottom they push the water before them; from swimming they rise slowly.
+     this.wade += ((mode === 'ground' ? clamp((-p.y / size - 0.12) / 0.6, 0, 1) : 0) - this.wade) * ease(8, dt);
+     this.swam = mode === 'swim' ? this.swam + dt : 0;
+@@ -787,6 +802,10 @@
+       this.bent += (this.way[W.elbow] - this.bent) * ease(this.way[W.elbow] > this.bent ? 16 : 3.4, dt);
+       const sit = this.brake.step(clamp(-pushA * (this.killer ? 0.024 : 0.02), 0, this.killer && !this.clown ? 0.08 : 0.072), dt);
+       // The hips drop and the chest goes back over them.
++      if (!this.killer) {
++        this.sway[0].step(clamp(-pushA * 0.075, -0.32, 0.32), dt);
++        this.sway[1].step(clamp(-pushS * 0.03 - this.spinning * 0.007, -0.12, 0.12), dt);
++      }
+       this.walk(p, lean - sit * (this.killer && !this.clown ? 0.6 : 2.6), roll, dip + sit + min(0.03, abs(pushS) * 0.011) + (this.killer ? 0.055 : 0.1) * this.swerve, time, ahead, side);
+       want[C.hp] += 0.14 * this.swerve * run;
+       if (this.killer) {
+@@ -839,7 +858,7 @@
+     else if (mode === 'crawl') this.crawl(p, dt, speed, time, mood.world ? mood.tend : mood.look, mood.world);
+     else if (mode === 'ghost') this.ghost(ahead, side, time);
+     else if (mode === 'sit' || mode === 'dance') this.lamp(p, 0, 0);
+-    else if (mode === 'bench') this.perch(mood.bench! / size);
++    else if (mode === 'bench') this.perch(p, mood.bench! / size, time);
+     else this.flop(p, root, dt, was !== 'loose', time);
+ 
+     // --- The head ---
+@@ -891,6 +910,17 @@
+       if (mode === 'ghost' && p.emote !== Emote.sit) this.tail(ahead, time);
+       busy = `emote${p.emote}`;
+     } else if (mode === 'ground' || mode === 'bench' || mode === 'air' || mode === 'ghost') busy = this.work(p, mood, time, first, snared, mode === 'air', dt);
++    if (mood.desk) {
++      const { l, r, lean: on, head } = mood.desk;
++      want[C.hp] += on * 0.5; want[C.cp] += on * 0.5; want[C.np] += head;
++      this.handTo(0, l[0], l[1], l[2]); this.handTo(1, r[0], r[1], r[2]);
++      want[C.el] = want[C.er] = 0.55;
++      if (mood.desk.signs) {
++        const level = Q2.copy(turn(Q1, want[C.hp], want[C.hw], want[C.hr])).multiply(turn(Q1, want[C.cp], want[C.cw], want[C.cr])).invert();
++        mood.desk.signs.forEach((h, i) => (this.acting.signs[i] = { kind: 'open', push: h.push, curl: h.curl, much: 1, ahead: new THREE.Vector3(...h.ahead).normalize().applyQuaternion(level), back: new THREE.Vector3(...h.back).normalize().applyQuaternion(level) } as never));
++      }
++      busy = 'desk';
++    }
+     this.leap = 0;
+     if (!this.killer && !first && mode === 'ground' && this.startle.much > 0.01) busy = this.start(p, busy, !!mood.own);
+     if (mode === 'ground' && !first) this.labour.after(this, p, root, busy);
+@@ -1101,7 +1131,8 @@
+     if (this.clown) w[C.nr] += 0.13 * sin(time * 0.4);
+ 
+     const fast = step(3.2, 4.2, this.pace);
+-    for (const s of [0, 1]) {
++    if (!this.killer) this.hangArms(p, a, m * forwards, soar, dip, pant, breath, time);
++    else for (const s of [0, 1]) {
+       const k = s ? -1 : 1;
+       // An arm swings with the other leg, a little late, and the forearm later still.
+       const swing = (lag: number) => -cos(a - lag) * k * m * forwards;
+@@ -1162,14 +1193,46 @@
+     }
+   }
+ 
++  /**
++   * The arms of a friend hang from the shoulders by their own weight: straight down in the world, however the chest leans, a little
++   * behind whatever the body does. Walking they swing against the legs, running the elbows fold and go back. No two people the same.
++   */
++  private hangArms(p: Player, a: number, m: number, soar: number, dip: number, pant: number, breath: number, time: number): void {
++    const { want: w, way, own } = this;
++    const [ahead, over] = [w[C.hp] + w[C.cp], w[C.hr] + w[C.cr]];
++    const upright = 1 - 0.85 * soar;
++    for (const s of [0, 1]) {
++      const k = s ? -1 : 1;
++      const mine = own[s];
++      const lamp = s === 1 && p.lantern;
++      // An arm swings with the other leg, a little late, and the forearm later still. The lantern holds its arm back.
++      const swing = (lag: number) => -cos(a - lag - mine.late) * k * m * mine.wide * (lamp ? 0.3 : 1);
++      const idle = (1 - min(1, abs(m))) * (0.02 * sin(time * 0.9 + mine.at) + 0.012 * breath);
++      const open = (lamp ? 0.1 * abs(m) : way[W.rest]) + mine.open + swing(0.35) * way[W.arm] + this.sway[0].x + idle + 0.8 * ahead * upright + pant * 0.6;
++      const bend = (this.bent + mine.bend) * (lamp ? 0.45 : 1) + (0.05 + way[W.elbow] * 0.16) * swing(0.8) + 0.4 * max(0, this.sway[0].x) + dip * 0.6;
++      const out = mine.out + (lamp ? 0.08 + 0.1 * min(1, abs(m)) + 0.06 * soar : 0) + 0.05 * soar + dip * 0.5 - k * (0.8 * over * upright - this.sway[1].x);
++      this.dangle(s, open, max(0.06, bend), max(0.02, out), 0.06);
++      if (lamp) Object.assign(this.lampArm, { open, bend: max(0.06, bend), out: max(0.1, out) });
++      w[s ? C.er : C.el] = 0.12 + 0.1 * soar;
++    }
++  }
++  /** How the arm with the lantern hangs now. */
++  private lampArm = { open: 0.1, bend: 0.2, out: 0.25 };
++  /** On a bench: the hands have their places. */
++  private seated = false;
++  /** Both arms on their way behind the body: ahead, and to the side. */
++  private sway = [new Spring(0, 7, 0.32), new Spring(0, 7.5, 0.32)];
++  /** How each arm of this person hangs: bent, ahead, off the body, how wide it swings and how late. */
++  private own: { bend: number; open: number; out: number; wide: number; late: number; at: number }[];
++
+   /** A hanging arm: how far it swings ahead, how much the elbow bends, how far it stands off the body. */
+-  private dangle(s: number, open: number, bend: number, out: number): void {
++  private dangle(s: number, open: number, bend: number, out: number, across = 0.2): void {
+     const { f } = this;
+     const k = s ? -1 : 1;
+     const upper = hypot(f.elbow[0] - f.shoulder[0], f.elbow[1] - f.shoulder[1], f.elbow[2] - f.shoulder[2]);
+     const fore = hypot(f.hand[0] - f.elbow[0], f.hand[1] - f.elbow[1], f.hand[2] - f.elbow[2]);
+     const [ex, ey, ez] = [f.shoulder[0] + sin(out) * upper, f.shoulder[1] - cos(out) * cos(open) * upper, f.shoulder[2] + cos(out) * sin(open) * upper];
+-    const inward = out * 0.55 - bend * 0.2;
++    const inward = out * 0.55 - bend * across;
+     this.hand(s, k * (ex + sin(inward) * fore), ey - cos(inward) * cos(open + bend) * fore, ez + cos(inward) * sin(open + bend) * fore);
+   }
+ 
+@@ -1642,10 +1705,11 @@
+     w[h + 2] = V1.z;
+   }
+ 
+-  /** On a bench, hands on the knees. `high` is the top of the bench over the floor. */
+-  private perch(high: number): void {
++  /** On a bench, hands on the thighs or beside them, everybody in their own way. `high` is the top of the bench over the floor. */
++  private perch(p: Player, high: number, time: number): void {
+     const { want: w, f, leg } = this;
+     const hip = high + 0.14;
++    this.seated = true;
+     w[C.hy] = hip + f.waist - 0.06 - f.hip[1];
+     w[C.hz] = -0.03;
+     w[C.cp] += 0.12;
+@@ -1657,7 +1721,19 @@
+       w[a + 2] = leg * 0.6;
+       w[s ? C.gp : C.fp] = 0.1;
+       w[s ? C.gw : C.fw] = k * 0.2;
+-      this.handTo(s, k * (f.hip[0] + 0.05), hip + 0.1, leg * 0.48);
++      if (this.killer) { this.handTo(s, k * (f.hip[0] + 0.05), hip + 0.1, leg * 0.48); continue; }
++      // Each hand lies on its thigh, nearer to the knee or to the belly, the arm loose.
++      const kind = hash(this.seed * 23 + p.id * 1.7 + s * 5.3);
++      const [thigh, shin] = [hypot(f.knee[1] - f.hip[1], f.knee[0] - f.hip[0]), hypot(f.ankle[1] - f.knee[1], f.ankle[0] - f.knee[0])];
++      const [dy, dz] = [w[a + 1] - hip, w[a + 2] - w[C.hz]];
++      const far = min(hypot(dy, dz), (thigh + shin) * 0.998);
++      const at = (thigh * thigh - shin * shin + far * far) / (2 * far);
++      const off = Math.sqrt(max(0, thigh * thigh - at * at));
++      const [ky, kz] = [(dy * at + dz * off) / far, (dz * at - dy * off) / far];
++      const u = 0.55 + 0.4 * kind + 0.02 * sin(time * 0.7 + kind * 30);
++      if (s && p.lantern) this.handTo(s, -(f.hip[0] + 0.2), hip + 0.3, leg * 0.5);
++      else this.handTo(s, k * lerp(f.hip[0], f.ankle[0] + 0.04, u), hip + ky * u + (kz / thigh) * 0.115, w[C.hz] + kz * u - (ky / thigh) * 0.115);
++      w[s ? C.er : C.el] = 0.22;
+     }
+   }
+ 
+@@ -2890,11 +2966,13 @@
+     if (!calm || (this.arms === 'scared' && fear > 0.2)) {
+       // Hardly more than breath: from behind, a body that rattles looks like a fault.
+       const shake = sin(time * 11 + p.id) * 0.003;
+-      const near = (1 - going * 0.75) * step(0.15, 0.6, fear);
++      // A little afraid the arms still hang. Only when it is close does a hand come up.
++      const near = (1 - going * 0.75) * step(0.55, 0.95, fear);
+       const h = C.lx;
+-      w[h] = lerp(w[h], 0.07, near);
+-      w[h + 1] = lerp(w[h + 1], n - 0.11 + shake, near);
+-      w[h + 2] = lerp(w[h + 2], 0.23, near);
++      // Half up before the belly, ready to ward something off, never laid on the chest.
++      w[h] = lerp(w[h], f.shoulder[0] - 0.02, near * 0.8);
++      w[h + 1] = lerp(w[h + 1], n - 0.44 + shake, near * 0.8);
++      w[h + 2] = lerp(w[h + 2], 0.24, near * 0.8);
+       // The weapon goes up: knees give, head between the shoulders, an arm over it.
+       this.cower += ((mood.duck ? 1 : 0) - this.cower) * ease(mood.duck ? 16 : 6, dt);
+       const low = this.cower;
+@@ -2910,11 +2988,11 @@
+         w[C.lz] = lerp(w[C.lz], 0.24, low);
+         w[C.el] = lerp(w[C.el], 1.3, low);
+       }
+-      if (p.lantern) this.lamp(p, lead, beatUp, 0.06 * near + shake);
++      if (p.lantern) this.lamp(p, lead, beatUp, 0.1 * near + shake);
+       else {
+-        w[C.rx] = lerp(w[C.rx], -0.09, near);
+-        w[C.ry] = lerp(w[C.ry], n - 0.17 + shake, near);
+-        w[C.rz] = lerp(w[C.rz], 0.25, near);
++        w[C.rx] = lerp(w[C.rx], -f.shoulder[0] - 0.01, near * 0.5);
++        w[C.ry] = lerp(w[C.ry], n - 0.5 + shake, near * 0.5);
++        w[C.rz] = lerp(w[C.rz], 0.16, near * 0.5);
+       }
+       return 'scared';
+     }
+@@ -2929,12 +3007,6 @@
+     const lift = first || flying || mood.posed ? 0 : this.habit(p, time, dt);
+     if (p.lantern && !first) {
+       this.lamp(p, lead, beatUp, lift);
+-      // Waiting, the arm gets tired and sinks, and sways a little.
+-      const slack = clamp(1 - abs(lift) * 9, 0, 1) * step(0.8, 1.6, this.eased);
+-      w[C.ry] -= 0.1 * slack;
+-      w[C.rz] -= (0.09 - 0.02 * sin(time * 0.9 + p.id)) * slack;
+-      w[C.rx] += 0.015 * sin(time * 1.3 + p.id * 2) * slack;
+-      w[C.er] = lerp(w[C.er], 0.6, slack);
+       return flying ? 'lampAir' : 'lamp';
+     }
+     return '';
+@@ -3062,9 +3134,9 @@
+     return what;
+   }
+ 
+-  /** What people do while they wait: look round, look at their feet, a hand on the hip, a deep breath, rock on their heels. Returns how far the lantern is lifted. */
++  /** What people do while they wait: look round, look at their feet, stand on one leg, a deep breath, rock on their heels. Returns how far the lantern is lifted. */
+   private habit(p: Player, time: number, dt: number): number {
+-    const { want: w, f } = this;
++    const { want: w } = this;
+     this.eased = clamp(this.eased + (this.going < 0.05 && p.hold <= 0 ? dt : -dt * 5), 0, 1.6);
+     this.glance = 0;
+     const calm = step(0.8, 1.6, this.eased);
+@@ -3090,8 +3162,7 @@
+     }
+     if (kind < 0.62) {
+       const h = calm * step(0.1, 0.6, u) * (1 - step(3, 3.6, u));
+-      this.hand(0, lerp(w[C.lx], this.girth + 0.07, h), lerp(w[C.ly], f.waist + 0.05, h), lerp(w[C.lz], 0.05, h) + 0.1 * sin(h * PI));
+-      w[C.el] = lerp(w[C.el], 1.25, h);
++      // On one leg, the arms hang on.
+       w[C.hx] += 0.03 * h;
+       w[C.hr] += 0.05 * h;
+       w[C.cr] -= 0.06 * h;
+@@ -3119,9 +3190,20 @@
+   /** The lantern goes in front, held steady, whatever the rest is doing. */
+   private lamp(p: Player, lead: number, beatUp: number, high = 0): void {
+     if (this.killer || !p.lantern) return;
+-    const { f, run, want: w } = this;
+-    this.hand(1, -(f.shoulder[0] + 0.12 - 0.02 * run), f.shoulder[1] - 0.22 + 0.05 * run + high + beatUp * 0.012, 0.27 + 0.03 * run + lead * 0.05);
+-    w[C.er] = 0.9;
++    const { f, size, want: w, lampArm } = this;
++    if (this.seated) return;
++    // It hangs at the side and its weight keeps the arm nearly straight. Raised, the arm goes ahead and folds a little.
++    const up = clamp(high * 5, -0.1, 1);
++    const [open, out] = [lampArm.open + up * 0.95 + lead * 0.02, lampArm.out];
++    // Whoever has short legs holds it clear of the ground.
++    const tip = w[C.hp] + w[C.cp];
++    const from = w[C.hy] + 0.12 * cos(w[C.hp]) + (f.shoulder[1] - f.waist - 0.06) * cos(tip);
++    const upper = from - cos(out) * cos(open - tip) * hypot(f.elbow[0] - f.shoulder[0], f.elbow[1] - f.shoulder[1], f.elbow[2] - f.shoulder[2]);
++    const fore = hypot(f.hand[0] - f.elbow[0], f.hand[1] - f.elbow[1], f.hand[2] - f.elbow[2]);
++    const least = Math.acos(clamp((upper - LANTERN / size) / fore, -0.2, 0.97)) - open + tip;
++    this.dangle(1, open, max(lampArm.bend + up * 0.35, least), out);
++    w[C.ry] += beatUp * 0.005;
++    w[C.er] = 0.12;
+   }
+ 
+   // --- Cloth and packs -----------------------------------------------------------------------------------------
+--- a/src/render/person.ts
++++ b/src/render/person.ts
+@@ -1229,7 +1229,7 @@
+     const n = Math.max(1, Math.round(dt / 0.008));
+     const h = dt / n;
+     // A stiff handle calms it down, however fast the hand itself goes.
+-    const keep = Math.exp(-(this.first ? 7 : 2.6) * h);
++    const keep = Math.exp(-(this.first ? 7 : 4.5) * h);
+     const go = LINE.copy(handAt).sub(this.handWas).divideScalar(n);
+     for (let i = 0; i < n; i++) {
+       const hand = this.handWas.add(go);
+@@ -1238,7 +1238,7 @@
+       bob.add(WAY);
+       bob.y -= 9.8 * h * h;
+       WAY.copy(bob).sub(hand).normalize();
+-      const most = this.first ? 0.2 : 0.85;
++      const most = this.first ? 0.2 : 0.4;
+       if (-WAY.y < Math.cos(most)) {
+         const side = Math.hypot(WAY.x, WAY.z) || 1;
+         WAY.set((WAY.x / side) * Math.sin(most), -Math.cos(most), (WAY.z / side) * Math.sin(most));
+--- a/src/render/signs.ts
++++ b/src/render/signs.ts
+@@ -270,7 +270,7 @@
+       h.mesh.material = this.mesh.material;
+       const from = bones[FORE + side].position;
+       const way = A.copy(tips[side]).sub(from).normalize().clone();
+-      const wrist = way.clone().multiplyScalar(this.made.wrist).add(tips[side]);
++      const wrist = way.clone().multiplyScalar(this.made.wrist + ((s as { push?: number }).push ?? 0)).add(tips[side]);
+       const back = s.back.clone().applyQuaternion(chest);
+       const fore = handTurn(new THREE.Quaternion(), way, back);
+       handTurn(R, s.ahead.clone().applyQuaternion(chest), back);
+--- a/src/render/stage.ts
++++ b/src/render/stage.ts
+@@ -157,7 +157,7 @@
+     const left = hypot(dx, dz);
+     const top = left > 0.06 && this.ready ? min(this.speed, 0.5 + left * 2.2) : 0;
+     p.speed += (top - p.speed) * ease(7, dt);
+-    let to = this.face + sin(time * 0.23 + this.seed) * 0.1;
++    let to = this.face + sin(time * 0.23 + this.seed) * (this.mood.desk ? 0 : 0.1);
+     if (left > 0.06) {
+       to = atan2(dx, dz);
+       const go = min(left, p.speed * dt);
+@@ -1681,7 +1681,7 @@
+ const simple = ([kind, , z]: (typeof TREES)[number]) => ['jungle', 'palm', 'tree'].includes(kind) && (PLAIN || z < -12);
+ 
+ /** All of one kind and shape, drawn in one go. */
+-function crowd(kind: DecorKind, list: [DecorKind, number, number, number, number][]): THREE.InstancedMesh {
++export function crowd(kind: DecorKind, list: [DecorKind, number, number, number, number][]): THREE.InstancedMesh {
+   const mesh = new THREE.InstancedMesh(shapeOf(kind, simple(list[0])), SCENERY[kind].material ?? surface, list.length);
+   const m = new THREE.Object3D();
+   list.forEach(([, x, z, scale, turn], i) => {
+--- a/src/render/surface.ts
++++ b/src/render/surface.ts
+@@ -139,7 +139,7 @@
+               else if (position.y < 0.55 && dot(position.xz, position.xz) < 0.4) transformed *= smoothstep(0.35, 1.1, off);
+               else transformed *= mix(1.0, smoothstep(0.38, 1.05, off), (1.0 - smoothstep(2.5, 3.2, position.y)) * (1.0 - smoothstep(2.4, 3.8, dot(position.xz, position.xz) * (reach > 1.0 ? 0.3 : 1.0))));
+             #endif
+-            float when = wind - (root.x * 0.7 + root.z * 0.4) * 0.35;
++            float when = 37.0 - (root.x * 0.7 + root.z * 0.4) * 0.35;
+             float gust = 0.55 + 0.45 * sin(when * 0.37) * sin(when * 0.23 + 1.0);
+             float slow = sin(when * 1.15 + position.y * 0.25), quick = sin(when * 2.9 + position.x * 2.3 + position.z * 1.9);
+             transformed += loose * gust * vec3(slow * 0.17 + quick * 0.05, quick * 0.045 - abs(slow) * 0.03, slow * 0.09 - quick * 0.05);
+@@ -531,7 +531,7 @@
+             float grain = noise3(g + noise3(q * along * 4.0) * 3.0);
+             float crack = smoothstep(0.62, 0.92, ridge(noise3(g * vec3(0.42, 0.42, 0.6) + 7.0)));
+             // Sawn ends show rings instead.
+-            float sawn = worn < 2.5 ? smoothstep(0.215, 0.232, abs(vRest.x)) : 0.0;
++            float sawn = 0.0;
+             float turns = noise3(vec3(length(vRest.yz - vec2(0.0, 0.62)) * 42.0, cloud * 2.0, 1.0));
+             grain = mix(grain, turns, sawn);
+             crack *= 1.0 - sawn;

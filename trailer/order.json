@@ -1,0 +1,22 @@
+[
+  ["SW", "sea", 0, 204, [["island", 0.4, 4.4], ["escape", 6.5, 8.3]], "opening", "a new island every half second, then down to the pier, the broken boat and the friends"],
+  ["BD", "board", 0, 84, "", "play", "the board: the hand picks CHAOS, the sky turns red, friends round the fire, START"],
+  ["Q3", "run", 4, 110, "parts", "play", "bell house: last bell rung, the gate goes up, he takes the fuel can and runs out"],
+  ["Q4f", "carry", 2, 62, "", "play", "fuel into the boat: 2 of 3, the friends cheer"],
+  ["LG", "climb", 8, 140, "", "play", "two friends run up to a wall; green jumps, grabs the edge, pulls himself up, turns; the other follows; far back two eyes open"],
+  ["DR", "listen", 2, 100, "caught", "story", "alone with the lantern, stops, listens; two eyes behind him become the hood (heartbeat only)"],
+  ["Q2", "carry", 14, 96, "", "play", "two pull the propeller out and run off with it"],
+  ["PL", "chase", 4, 150, "", "play", "the unbroken chase: he runs with the propeller, one long look back, the hood gains, the hook misses"],
+  ["Q6", "tree", 0, 96, "", "play", "up the tree, boots hang out, the hood hits the trunk, he falls out, snatches the propeller and runs"],
+  ["Q4p", "prop", 2, 62, "", "play", "propeller into the boat: 1 of 3"],
+  ["TR", "rope", 18, 146, "", "play", "foot in the rope loop, he hangs, the hood comes; the friend cuts him loose, they run"],
+  ["Q7", "carry", 16, 110, "", "play", "musket: aims, waits, the hood runs at him, shot, down, the player runs past"],
+  ["Q5", "battery", 2, 94, "", "play", "the last part at the water; the hood comes out of the sea right behind him"],
+  ["Q8", "battery", 0, 162, "", "play", "one unbroken chase: down the pier with the last part, look back, into the boat: 3 of 3"],
+  ["Q9", "carry", 78, 72, "", "play", "the boat leaves, the friends sit in it, the hood on the pier"],
+  ["S6", "boat", 20, 62, "trust", "story", "from the boat: thumb up, green stays behind"],
+  ["Q10", "carry", 2, 72, "", "play", "alone with the hood, hook across the throat; everything stops"],
+  ["T", "title", 0, 72, "", "title", "title"],
+  ["Q11", "run", 44, 124, "", "play", "last laugh: he leaps for the balloon and misses, turns round, and there stands the hood"],
+  ["END", "end", 0, 96, "", "play", "play in your browser: he sits at his computer at night; eyes open in the dark behind him"]
+]
