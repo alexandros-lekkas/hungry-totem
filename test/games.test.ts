@@ -71,15 +71,15 @@ it('can start a room immediately and shows an empty reply without another wait',
   expect(page.none.textContent).toBe('Looking for games');
   expect(page.roomHint.textContent).toBe('');
   tell([]);
-  expect(page.none.textContent).toBe('No games listed yet');
+  expect(page.none.textContent).toBe('No open games');
   expect(page.roomHint.textContent).toBe('');
   vi.advanceTimersByTime(5000);
-  expect(page.none.textContent).toBe('No games listed yet');
+  expect(page.none.textContent).toBe('No open games');
   tell([room('PALME')]);
   expect(page.none.textContent).toBe('');
   expect(page.roomHint.textContent).toBe('');
   tell([]);
-  expect(page.none.textContent).toBe('No games listed yet');
+  expect(page.none.textContent).toBe('No open games');
   games.close();
   expect(stopped).toBe(1);
 });
@@ -94,11 +94,11 @@ it('points offline players to Practice and stops listening on leaving Play', () 
   expect(page.roomHint.textContent).toContain('Practice');
   Object.assign(navigator, { onLine: true });
   window.dispatchEvent(new Event('online'));
-  expect(page.none.textContent).toBe('No games listed yet');
+  expect(page.none.textContent).toBe('No open games');
   games.close();
   Object.assign(navigator, { onLine: false });
   window.dispatchEvent(new Event('offline'));
-  expect(page.none.textContent).toBe('No games listed yet');
+  expect(page.none.textContent).toBe('No open games');
 });
 
 it('keeps the reason a room closed while the list refreshes', () => {

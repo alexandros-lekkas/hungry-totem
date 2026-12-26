@@ -74,5 +74,5 @@ it('gives whoever flew a seat beside "3 must escape", and leaves the row to the 
 it('promises as many seats as there are, whoever says it', () => {
   // The board does not know how many will play, so it names no number.
   expect(NIGHT.balloon[2]).not.toMatch(/one|two/);
-  for (const n of [5, 6, 7, 8]) expect(saysTonight(`The radio works. It calls a balloon, for ${['', 'one', 'two'][seatsFor(n)]}.`), `${n}`).toBe(true);
+  for (const n of [5, 6, 7, 8]) expect(saysTonight(`Use the radio to call a balloon for ${['', 'one', 'two'][seatsFor(n)]}.`), `${n}`).toBe(true);
 });

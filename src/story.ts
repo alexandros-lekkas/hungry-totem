@@ -32,18 +32,18 @@ export const moodOf = (belly: number): Mood => (belly >= 62 ? 0 : belly >= 36 ? 
 
 /** The one line under your role while the island loads. Under 60 letters. */
 export const CARD: Record<'survivor' | 'traitor' | KillerLook, string> = {
-  survivor: 'Escape the island with your friends.',
-  traitor: 'Keep them on the island. Nobody may know.',
-  fisherman: 'You are the killer. Let nobody escape.',
-  clown: 'You are the killer. Let nobody escape.',
-  hermit: 'You are the killer. Let nobody escape.',
-  junkman: 'You are the killer. Let nobody escape.',
+  survivor: 'Fix the boat. Escape together.',
+  traitor: 'Help the killer in secret.',
+  fisherman: 'You\'re the killer. Don\'t let them escape.',
+  clown: 'You\'re the killer. Don\'t let them escape.',
+  hermit: 'You\'re the killer. Don\'t let them escape.',
+  junkman: 'You\'re the killer. Don\'t let them escape.',
 };
 /** The same, with the number where a room has one of its own (`neededIn`). */
 export function cardFor(who: keyof typeof CARD, room: number): string {
   const n = neededIn(room);
   if (!n || who === 'traitor') return CARD[who];
-  return who === 'survivor' ? `Escape the island. ${big(count(n))} of you must make it.` : `You are the killer. If ${count(n)} escape, you lose.`;
+  return who === 'survivor' ? `${big(count(n))} of you must escape.` : `You are the killer. If ${count(n)} escape, you lose.`;
 }
 /** Under the title at the end, when some got away and it was too few. */
 export const tooFew = (world: Pick<World, 'players' | 'twist'>): string => {
@@ -70,7 +70,7 @@ const OPENING = [
   'All inclusive. You are what\'s included.',
   'Most boats turn back at the mist. Thank you for not.',
   'You\'re early. The last ones are still warm.', 'Shoes off in the sand, please. He counts them.', 'You swam. How sweet. There\'s no bar over here either.', 'I heard you scream when the engine stopped. Good lungs.',
-  'Welcome. Breakfast is at eight. You should have come at seven.', 'Five stars, it says. I ate three of them.', 'Did anyone tell your families? No? Perfect.', 'The last tour left you their towels. And the last tour.',
+  'Welcome. Breakfast is at eight. You should have come at seven.', 'Five stars, it says. I ate three of them.', 'Did anyone tell your families? No? Perfect.', 'The last guests left their towels. And their teeth.',
 ];
 /** In place of the opening when tonight is another kind of night: the first thing anybody reads. It names the thing, never where it is. */
 export const TONIGHT: Partial<Record<Night, string[]>> = {
@@ -102,7 +102,7 @@ export const FOR_HIM: Record<string, string> = {
   'Don\'t answer if it sounds like {name}.': '{name} won\'t be answering any more.',
 };
 /** Once, when the radio wakes: from then on there are two ways out. */
-const choice = (players: number) => `The radio works. It calls a balloon, for ${seatsFor(players) > 1 ? 'two' : 'one'}.`;
+const choice = (players: number) => `Use the radio to call a balloon for ${seatsFor(players) > 1 ? 'two' : 'one'}.`;
 /** This one is news, whoever is near. */
 export const saysTonight = (text: string) => text === choice(5) || text === choice(8) || text === CARRIED || Object.values(TONIGHT).some((lines) => lines.some((l) => l === text || FOR_HIM[l] === text));
 const DEAL = [

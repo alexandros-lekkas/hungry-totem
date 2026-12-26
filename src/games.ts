@@ -47,7 +47,7 @@ export class Games {
     const status = () => {
       const offline = navigator.onLine === false;
       const looking = !offline && !heard && !why;
-      const words = offline ? 'You’re offline' : why || (looking ? 'Looking for games' : this.rows.size ? '' : 'No games listed yet');
+      const words = offline ? 'You’re offline' : why || (looking ? 'Looking for games' : this.rows.size ? '' : 'No open games');
       const hint = offline ? 'Reconnect or go back for Practice.' : '';
       // Repeat replies should not keep announcing the same message.
       if ($('none').textContent !== words) $('none').textContent = words;

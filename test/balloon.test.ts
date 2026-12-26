@@ -72,7 +72,7 @@ describe('the balloon', () => {
       told.push(...game.events.filter((e) => e.type === 'tip'));
       game.events = [];
     }
-    const lines = told.filter((t) => t.text === 'The radio works. It calls a balloon, for one.');
+    const lines = told.filter((t) => t.text === 'Use the radio to call a balloon for one.');
     expect(lines.map((t) => t.to).sort()).toEqual(crew(game).map((p) => p.id));
     // The screen lets it through, though it points at no place.
     expect(saysTonight(lines[0].text)).toBe(true);

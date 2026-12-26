@@ -21,8 +21,8 @@ const tells = <T extends HTMLElement>(thing: T, name: string, what: string): T =
 
 const SURPRISE: Words = [houseSign('dice'), 'Surprise', 'You never know what the night brings.'];
 const lookOf = (night?: Night): Words => (night === undefined ? SURPRISE : NIGHT[night] ?? [SURPRISE[0], night, SURPRISE[2]]);
-const NORMAL: Words = [act('lantern')!, 'Normal', 'Mend the boat. One of you hunts.'];
-const GENTLE: Words = [houseSign('feather'), 'Gentle', 'The computer players go easy on you.'];
+const NORMAL: Words = [act('lantern')!, 'Normal', 'Fix the boat. One of you hunts.'];
+const GENTLE: Words = [houseSign('feather'), 'Gentle', 'Bots go easy on you.'];
 const ISLAND: [Rules['island'], HouseSign, string, string][] = [
   ['small', 'small', 'Small', 'Less ground. The killer is never far.'],
   [undefined, 'normal', 'Medium', 'As large as your group needs.'],
@@ -31,11 +31,11 @@ const ISLAND: [Rules['island'], HouseSign, string, string][] = [
 /** Which one, not who plays him. */
 const KILLERS: Record<KillerLook, [name: string, tell: string]> = {
   fisherman: ['Fisherman', 'Hides in the sea and throws a hook.'],
-  clown: ['Clown', 'Wears the face of one of you.'],
-  hermit: ['Hermit', 'Hides between plants and lays traps.'],
+  clown: ['Clown', 'Looks like a friend.'],
+  hermit: ['Hermit', 'Hides in plants and sets traps.'],
   junkman: ['Junkman', 'Turns into a boat part and waits.'],
 };
-const BOTS = 'Computer players who come along.';
+const BOTS = 'Computer players.';
 
 interface Choice { look: string | Node; name: string; tell: string; now: boolean; set(): void }
 /** One thing to change. `other`: it is not as in the big choice above it. */
@@ -237,7 +237,7 @@ export class HouseBoard {
           const n = lobby.who.findIndex((w) => w.peer === m.peer && w.name === m.name);
           if (n >= 0) pick(n)();
         } })),
-        ...(lobby.fits(COMPUTER) ? [{ look: houseSign('bot'), name: 'A bot', tell: 'A computer player hunts. Only you know.', now: lobby.picked === COMPUTER, set: pick(COMPUTER) }] : []),
+        ...(lobby.fits(COMPUTER) ? [{ look: houseSign('bot'), name: 'A bot', tell: 'A bot hunts. Only you know.', now: lobby.picked === COMPUTER, set: pick(COMPUTER) }] : []),
       ] },
       { id: 'killer', name: 'Killer', other: rules.killer !== asBig.killer, all: [
         { look: SURPRISE[0], name: SURPRISE[1], tell: 'Luck decides which killer comes.', now: !rules.killer, set: () => this.choose({ killer: undefined }) },
@@ -250,7 +250,7 @@ export class HouseBoard {
       { id: 'island', name: 'Island', other: rules.island !== asBig.island, all: ISLAND.map(([island, sign, name, tell]): Choice => ({ look: houseSign(sign), name, tell, now: rules.island === island, set: () => this.choose({ island }) })) },
       // It is about the computer players alone.
       ...(lobby.seats(this.usual) > lobby.who.length ? [{ id: 'skill', name: 'Bots', other: rules.gentle !== asBig.gentle, all: [
-        { look: houseSign('bot'), name: 'Usual', tell: 'The computer players play as always.', now: !rules.gentle, set: () => this.choose({ gentle: undefined }) },
+        { look: houseSign('bot'), name: 'Usual', tell: 'Normal bot difficulty.', now: !rules.gentle, set: () => this.choose({ gentle: undefined }) },
         { look: GENTLE[0], name: GENTLE[1], tell: GENTLE[2], now: !!rules.gentle, set: () => this.choose({ gentle: true }) },
       ] }] : []),
     ];

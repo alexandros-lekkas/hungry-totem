@@ -29,11 +29,11 @@ const LISTEN: Can = { picture: 'ear', word: 'Stand still' };
 /** Four at most. The word is what you do, the picture what comes of it. */
 export const CAN: Record<Who, Can[]> = {
   survivor: [{ key: 'KeyE', picture: 'heart', word: 'Help up' }, { key: 'KeyE', picture: 'bush', word: 'Hide' }, { key: 'KeyF', picture: 'coconut', word: 'Throw' }],
-  traitor: [{ key: 'KeyF', picture: 'whisper', word: 'Tell him' }, { key: 'KeyF', picture: 'mask', word: 'Steal' }, { key: 'KeyE', picture: 'bush', word: 'Hide' }],
+  traitor: [{ key: 'KeyF', picture: 'whisper', word: 'Tell the killer' }, { key: 'KeyF', picture: 'mask', word: 'Steal' }, { key: 'KeyE', picture: 'bush', word: 'Hide' }],
   fisherman: [HIT, { key: 'KeyF', picture: 'hook', word: 'Hook' }, { picture: 'sea', badge: 'unseen', word: 'Swim' }, LISTEN],
   clown: [HIT, { key: 'KeyF', picture: 'mask', badge: 'gift', word: 'Disguise + trap' }, LISTEN],
   junkman: [HIT, { key: 'KeyF', picture: 'take', badge: 'unseen', word: 'Turn into a part' }, LISTEN],
-  hermit: [HIT, { key: 'KeyF', picture: 'snare', word: 'Trap' }, { picture: 'plants', badge: 'unseen', word: 'In plants' }, LISTEN],
+  hermit: [HIT, { key: 'KeyF', picture: 'snare', word: 'Trap' }, { picture: 'plants', badge: 'unseen', word: 'Hide in plants' }, LISTEN],
 };
 /** On a phone the picture is the button itself, so it needs no key. */
 export const canRow = (who: Who, touch: boolean): string => CAN[who].map(({ picture, badge, word, key }) =>

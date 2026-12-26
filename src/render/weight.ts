@@ -148,6 +148,6 @@ export class Bargain {
     }
     owes.innerHTML = ear ? `${key('KeyE')}${pic(face(ear.look))}<span>Confess</span><em>${icon('no heart')}</em>`
       : debt ? (p.deal === Deal.paid ? `${pic('people')}<span>Keep them here</span>`
-        : p.deal === Deal.tell ? `${pic(friend ? face(friend.look) : 'people')}<span>Tell on a friend</span>` : `<i class="out">${icon('boat')}${icon(part)}</i><span>Steal it</span>`) : '';
+        : p.deal === Deal.tell ? `${pic(friend ? face(friend.look) : 'people')}<span>Tell the killer</span>` : `<i class="out">${icon('boat')}${icon(part)}</i><span>Steal it</span>`) : '';
   }
 }

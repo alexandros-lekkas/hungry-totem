@@ -747,7 +747,7 @@ export class Hud {
     $('hud').classList.toggle('whisper', now);
     if (!now || this.taught || !this.lines.idle || time < this.tipUntil || time < this.newsUntil) return;
     this.taught = true;
-    this.say({ type: 'tip', to: 0, text: `Tell him where ${world.players[own!.on.id].name} is. He'll come.`, about: 'snake' }, time);
+    this.say({ type: 'tip', to: 0, text: `Tell the killer where ${world.players[own!.on.id].name} is.`, about: 'snake' }, time);
   }
 
   /** What nobody could guess, said once, when it first matters. Only what everybody can see. */
