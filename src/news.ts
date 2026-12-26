@@ -20,10 +20,11 @@ export const changes = ({ from, to }: News): string => `${REPOSITORY}/compare/${
 
 export const NEWS: News[] = [
   {
-    name: '0.48.0', day: '2026-12-26', from: 'a0a1b083', to: 'f67cce7f',
+    name: '0.48.0', day: '2026-12-26', from: 'a0a1b083', to: 'c3858876',
     points: [
       'A new killer: the Junkman. He lies down as a boat part and waits for you.',
       'A part that breathes and rattles is him. Reach for it and it costs two hearts.',
+      'Prizes sit on their stands now instead of floating a little above them.',
     ],
     pictures: ['junk-jaw'],
   },
