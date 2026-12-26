@@ -81,3 +81,28 @@ it('names the one key of the Clown once, with both things it does', () => {
   expect(CAN.clown.filter((c) => c.key === 'KeyF')).toEqual([{ key: 'KeyF', picture: 'mask', badge: 'gift', word: 'Disguise + trap' }]);
 });
 
+
+it('still teaches how to listen if the mist demonstration finished behind Walk and Look', async () => {
+  const { Hunter } = await import('../src/render/hunter');
+  const { did } = await import('../src/known');
+  const { started, moveTo, meadow } = await import('./play');
+  const game = started(2);
+  const w = game.world;
+  const [k, q] = w.players;
+  const at = meadow();
+  moveTo(k, at.x, at.z);
+  moveTo(q, at.x + 50, at.z);
+  w.killerWait = 10;
+  const hunter = new Hunter({ above: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), talkers: new Set() }, false);
+  const hush = thing();
+  hunter.begin(w, 0);
+  Object.assign(hunter, { part: (name: string) => name === 'hush' ? hush : thing() });
+  did('mist', true);
+  page.hud.classList.contains = (c: string) => c === 'starting';
+  hunter.update(w, 0, 0.1, 1);
+  expect(hush.dataset.word).toBe('false');
+  page.hud.classList.contains = () => false;
+  hunter.update(w, 0, 0.1, 2);
+  expect(hush.dataset.word).toBe('true');
+  game.physics.free();
+});

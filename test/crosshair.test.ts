@@ -1,7 +1,7 @@
 /** The cross in the middle opens on whoever stands in front of you. It must not stay shut on a friend who is none. */
 import { describe, expect, it } from 'vitest';
 import { asSeen, masked } from '../src/sim/gimmick';
-import { inFront } from '../src/sim/offer';
+import { handOffer, inFront } from '../src/sim/offer';
 import { meadow, moveTo, run, started, tap } from './play';
 
 describe('the cross', () => {
@@ -38,4 +38,38 @@ describe('the cross', () => {
     }
     g.physics.free();
   });
+});
+
+it('agrees with the killer’s first hit sign on reach, recovery and a friend running clear', () => {
+  const g = started(2);
+  const w = g.world;
+  const [k, q] = w.players;
+  const at = meadow();
+  moveTo(k, at.x, at.z);
+  moveTo(q, at.x, at.z + 2.88);
+  k.aim = 0;
+  const ready = (yes: boolean) => {
+    expect(inFront(w, k)).toBe(yes);
+    expect(handOffer(w, k)?.does === 'swipe').toBe(yes);
+  };
+  w.killerLook = 'fisherman';
+  ready(false);
+  for (const look of ['clown', 'hermit', 'junkman'] as const) {
+    w.killerLook = look;
+    ready(true);
+  }
+  moveTo(q, at.x, at.z + 2);
+  k.cooldown = 0.4;
+  ready(false);
+  k.cooldown = 0;
+  q.vz = 6;
+  ready(false);
+  q.vz = 0;
+  q.safe = 1;
+  ready(false);
+  q.safe = 0;
+  ready(true);
+  q.hiding = 0;
+  ready(false);
+  g.physics.free();
 });

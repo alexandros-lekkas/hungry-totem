@@ -16,7 +16,7 @@ import {
 import { type Deed } from './settings';
 import { MOVED, STANDS } from './sim/bored';
 import { FACE_SLIPS, FACE_TIME, FACE_WAIT, SUNK, THINGS, POSED, UNSEEN, WATCHED, Claws, masked, posing, twinOf, watched } from './sim/gimmick';
-import { unarmed } from './sim/prowl';
+import { MISS, NEXT_BLOW, STRIKE, unarmed } from './sim/prowl';
 import { matchKeys, capFor, capsFor, firstTime, lookSign, met, titleOf, walkKeys, whoIs, type Who } from './who';
 import { Lines, type Tip } from './lines';
 import { Found, WORDS } from './found';
@@ -710,7 +710,7 @@ export class Hud {
     const lies = posing(p) ? THINGS[p.guise! - POSED] : '';
     const share = worn ? (p.trick - FACE_WAIT + FACE_TIME) / FACE_TIME : Math.min(1 - p.trick / TRICKS[look], 1 - world.killerWait / KILLER_WAIT);
     const full = Math.round(clamp(share, 0, 1) * 25) * 4;
-    const ready = !worn && !lies && full === 100 && !unarmed(world, p);
+    const ready = !worn && !lies && p.trick <= 0 && !unarmed(world, p);
     const picture = worn ? icon(face(p.guise!)) : pic(lies || { fisherman: 'hook', clown: 'mask', hermit: 'snare', junkman: 'battery' }[look]);
     this.set('trick', alive ? `<div class="${ready ? '' : 'wait'}" style="--full:${full}%"><span>${picture}</span></div>${look === 'junkman' && ready && watched(world, p) ? `<em>${pic('eye')}</em>` : ''}${worn ? '' : capFor('KeyF')}` : '');
     const box = $('trick');
@@ -784,7 +784,10 @@ export class Hud {
     const helper = p.status === 'down' ? world.players.find((q) => q !== p && q.status === 'up' && q.role !== 'killer' && q.hold > 0 && reach(p, q) < REACH && forMe(mainOffer(world, q))) : undefined;
     const share = helper ? helper.hold / REVIVE : 0;
     cross.classList.toggle('hold', share > 0);
-    $('turn').style.strokeDashoffset = String(1 - clamp(share, 0, 1));
+    // After a miss the extra wait is visible even with nobody under the cross.
+    const rest = free && p.role === 'killer' && p.windup <= 0 && p.cooldown > 0 ? p.cooldown : 0;
+    cross.classList.toggle('recover', rest > 0);
+    $('turn').style.strokeDashoffset = String(rest ? clamp(rest / (NEXT_BLOW - STRIKE + MISS), 0, 1) : 1 - clamp(share, 0, 1));
     const middle = helper && share > 0 ? icon(face(helper.look)) : '';
     if (this.cache.get('middle') !== middle) {
       this.cache.set('middle', middle);

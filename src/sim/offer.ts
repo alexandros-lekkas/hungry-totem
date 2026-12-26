@@ -15,7 +15,7 @@ import { gripped } from './bored';
 import { mealFor } from './meal';
 import { gunOf } from './musket';
 import { perchOf } from './trees';
-import { unarmed } from './prowl';
+import { STRIKE, reachOf, struckBy, unarmed } from './prowl';
 import { HANGS, HANGS_KILLER, nooseAhead, nooseOf } from './noose';
 import { fuseEnd, kegFor, shareOf } from './powder';
 import { rising, ropeFor, spent } from './cargo';
@@ -362,12 +362,11 @@ export function handOffer(world: World, p: Player): Offer | undefined {
     const burns = world.kegs?.some((k) => k.prop === p.grip && k.lit > 0 && !k.gone);
     return { key: 'hit', on: { kind: 'self', id: p.id }, at: o ? { x: o.x, z: o.z, y: o.y + 0.7 } : over(p), does: 'throw', lesson: burns ? 'hurl' : 'toss', text: 'Throw' };
   }
-  const far = p.role === 'killer' ? 2.75 : 1.5;
-  // His blow falls 0.3 s from now: no sign for somebody who will be out of its way, or cannot be hurt yet.
-  const lands = (q: Player) => p.role !== 'killer' || q.safe <= 0.3 && Math.hypot(q.x + q.vx * 0.3 - p.x - p.vx * 0.3, q.z + q.vz * 0.3 - p.z - p.vz * 0.3) < far;
-  const prey = nearest(world.players.filter((q) => q !== p && q.status === 'up' && q.hiding < 0 && (p.role === 'killer' || q.role === 'killer') && dist(p, q) < far && facing(p, q) < 1 && lands(q)), p);
-  if (prey) return p.role === 'killer' ? { key: 'hit', on: { kind: 'person', id: prey.id }, at: over(prey), does: 'swipe', lesson: 'hit', text: 'Hit' } : undefined;
-  if (p.role === 'killer') return undefined;
+  if (p.role === 'killer') {
+    const prey = swipeAt(world, p);
+    return prey && { key: 'hit', on: { kind: 'person', id: prey.id }, at: over(prey), does: 'swipe', lesson: 'hit', text: 'Hit' };
+  }
+  if (world.players.some((q) => q.role === 'killer' && q.status === 'up' && q.hiding < 0 && dist(p, q) < 1.5 && facing(p, q) < 1)) return undefined;
   const prop = loose(world, p, radiusOf(p) + 1.3);
   if (prop < 0 || facing(p, world.props[prop]) > 0.5) return undefined;
   const o = world.props[prop];
@@ -383,12 +382,22 @@ export function carryOffer(world: World, p: Player): Offer | undefined {
   return q && { key: 'grab', on: { kind: 'person', id: q.id }, at: over(q), does: face(q), uses: 'jump', hold: true, lesson: 'carry', text: 'Carry' };
 }
 
+/** The cross, first swipe sign and red thumb agree. Check the actual arc and obstacles,
+ * then allow for a runner leaving reach or still being safe when the blow falls. */
+function swipeAt(world: World, p: Player): Player | undefined {
+  if (p.cooldown > 0 || p.windup > 0 || p.stun > 0 || p.grip >= 0 || p.snared > 0 || p.hiding >= 0 || p.status !== 'up' ||
+      p.pose === Pose.dive || p.pose === Pose.slide || frozen(world, p)) return undefined;
+  const q = struckBy(world, p);
+  if (!q || q.safe > STRIKE) return undefined;
+  return Math.hypot(q.x - p.x + (q.vx - p.vx) * STRIKE, q.z - p.z + (q.vz - p.vz) * STRIKE) < reachOf(world) ? q : undefined;
+}
+
 /** Somebody stands within a blow, in front of you. */
-export const inFront = (world: World, p: Player): boolean => p.carry < 0 && world.players.some((q) => {
+export const inFront = (world: World, p: Player): boolean => p.carry < 0 && (p.role === 'killer' ? !!swipeAt(world, p) : world.players.some((q) => {
   const d = dist(q, p);
-  if (q === p || q.status !== 'up' || q.hiding >= 0 || d > (p.role === 'killer' ? 2.75 : 1.5) || Math.abs(q.y - p.y) > 1.7) return false;
+  if (q === p || q.status !== 'up' || q.hiding >= 0 || d > 1.5 || Math.abs(q.y - p.y) > 1.7) return false;
   return (Math.sin(p.aim) * (q.x - p.x) + Math.cos(p.aim) * (q.z - p.z)) / (d || 1) > 0.5;
-});
+}));
 
 /** The friend a lie would be about: whoever is nearest, as in game.ts. */
 export const victim = (world: World, p: Player): Player | undefined =>

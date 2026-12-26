@@ -12,7 +12,7 @@ import { did, knows } from './known';
 import { clamp, dist } from './sim/island';
 import { angleBetween, radiusOf } from './sim/move';
 import { carryOffer, lessonOf, ownOffer, victim, wordOf } from './sim/offer';
-import { frightens } from './sim/offer';
+import { frightens, inFront } from './sim/offer';
 import { thumbOffer } from './thumb';
 import { atWorks } from './sim/vaults';
 import { pocketOf } from './sim/gadgets';
@@ -561,7 +561,7 @@ export class Touch {
   private best(world: World, p: Player, prey?: Player): Deed | undefined {
     if (p.grip >= 0 || this.gripping) return { key: 'KeyQ', picture: icon('throw'), name: 'Throw', tone: 'gold', lesson: 'hurl', word: 'Throw' };
     const killer = p.role === 'killer';
-    const swing: Deed = { key: 'Click', picture: icon(killer ? 'swipe' : 'fist'), name: 'Hit', tone: prey && !(killer && p.cooldown > 0) ? 'red' : 'plain', lesson: 'hit', word: 'Hit' };
+    const swing: Deed = { key: 'Click', picture: icon(killer ? 'swipe' : 'fist'), name: 'Hit', tone: (killer ? inFront(world, p) : prey) ? 'red' : 'plain', lesson: 'hit', word: 'Hit' };
     const free = p.status === 'up' && p.hiding < 0 && p.snared <= 0 && p.heldBy < 0;
     if (free && prey && p.carry < 0) return swing;
     const offer = thumbOffer(world, p);

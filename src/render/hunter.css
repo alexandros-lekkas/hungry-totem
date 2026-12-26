@@ -6,6 +6,10 @@
 /* The world goes dark, the signs do not. */
 #prowl > .rage, #prowl > .ears { z-index: -1; }
 #prowl > .ears { background: radial-gradient(ellipse 62% 62% at center, #02040833 30%, #020408b8 80%, #020408ee 108%); }
+/* Reuse the cross's progress ring at half size while his arm recovers. */
+#cross.recover > svg { opacity: 1; transform: rotate(-90deg) scale(0.5); }
+#cross.recover circle { stroke-width: 9; }
+#cross.recover #turn { stroke-width: 5; stroke-linecap: round; }
 /* The claw is open in the middle: there is whom he hits. */
 #prowl > .slash { position: absolute; left: 50%; top: var(--dot, 50%); width: min(48vw, 560px); -webkit-mask: radial-gradient(closest-side, transparent 36%, #000 62%); mask: radial-gradient(closest-side, transparent 36%, #000 62%); transform: translate(-50%, -50%) rotate(-6deg); opacity: 0; visibility: hidden; }
 #prowl > .slash path { fill: #e23a26; filter: drop-shadow(0 0 14px #ff2a10aa); }

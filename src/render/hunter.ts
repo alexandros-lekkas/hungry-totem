@@ -282,8 +282,9 @@ export class Hunter {
   /** The one thing he has to be told: by the fire, while the first steps show. If missed then, it waits until nobody is near. */
   private lesson(k: Player, dt: number, awake: boolean, near: boolean): void {
     // Not before he has walked: until then the screen shows how (hud.ts).
-    const free = !knows(MIST) && !document.getElementById('hud')!.classList.contains('starting') && k.status === 'up' && k.limp <= 0 && !near && !this.busy && !this.cache.get('tell');
-    const on = free && !knows('footstep hint') && (!awake || (this.lonely > 3 && this.still <= 0.05));
+    // The demonstration can finish behind Walk and Look. Seeing mist alone doesn't teach how to listen again.
+    const free = !knows('footstep hint') && !document.getElementById('hud')!.classList.contains('starting') && k.status === 'up' && k.limp <= 0 && !near && !this.busy && !this.cache.get('tell');
+    const on = free && (!awake || (this.lonely > 3 && this.still <= 0.05));
     if (on && (this.told += dt) >= 5) did('footstep hint', true);
     const [el, word] = [this.part('hush'), String(on)];
     if (el.dataset.word !== word) el.dataset.word = word;
@@ -305,7 +306,7 @@ export class Hunter {
     const prey = world.players.filter((q) => q !== k && q.status === 'up' && q.hiding < 0).sort((a, b) => dist(a, k) - dist(b, k))[0];
     this.lonely = awake && (!prey || dist(prey, k) > 24) && k.status === 'up' ? this.lonely + dt : 0;
     // A key to press comes before a lesson. It shows at every bush, empty or not, so this tells nothing.
-    this.busy = !knows(MIST) && !!mainOffer(world, k);
+    this.busy = !knows('footstep hint') && !!mainOffer(world, k);
     const cap = (key: Deed) => (this.touch ? '' : capFor(key));
     let html = '';
     // The sign stays until the ground has him: that is why.
