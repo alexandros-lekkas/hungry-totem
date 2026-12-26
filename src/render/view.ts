@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { TILE_UNIFORMS, tilesReady } from './tiles';
 import { lieAt } from './bridges';
 import { calling } from './calling';
-import { GONE, IN_BOAT, ON_GROUND, REACH, isPart, type Player, type World } from '../sim/game';
+import { GONE, IN_BOAT, ON_GROUND, REACH, isPart, type PartKind, type Player, type World } from '../sim/game';
 import { knotFor, marksOf, turnsOf } from '../sim/knots';
 import { showKnot } from './knots';
 import { BOAT, CAMP, LAMPS, LAVA, MAP, SIZE, clearLine, dist, landHeight, walled, CANNONS, ROPES, TABLES, type LooseKind } from '../sim/island';
@@ -20,7 +20,7 @@ import { FOLK, folk } from './shade';
 import { Effects } from './effects';
 import { Eye, FRAME, type CameraPose, type Regard as Sight } from './camera';
 import { Cutter, type Plane } from './cut';
-import { Clues } from './clues';
+import { Clues, GLOWING } from './clues';
 import { Land, shapeOf } from './land';
 import { makeBoat, makeItem, makeLantern, makeProp, makeTotem, showStuck, stuff, thingsReady, type Totem } from './models';
 import { GLOW_MAP, makeSky, uncut } from './sky';
@@ -1032,7 +1032,6 @@ export class View {
     };
     world.props.forEach((o, i) => this.props[i] && glide(this.props[i], o, o.y < 0.4 && landHeight(o.x, o.z) < -0.3 ? o.y + swell(o.x, o.z, time) : lieAt(o.x, o.z, o.y)));
     for (const p of world.players) if (p.grip >= 0 && this.props[p.grip]) this.people[p.id]?.heave(this.props[p.grip], world.props[p.grip].kind);
-    let slot = 0;
     // By what is true and not by what you may see: it must do the same on every screen, his too.
     const carried = world.items.find((i) => i.kind === 'totem')?.holder ?? -1;
     this.totem.root.getWorldDirection(AHEAD);
@@ -1085,12 +1084,14 @@ export class View {
       } else if (item.holder === IN_BOAT) {
         AHEAD.copy(obj.position);
         turn.copy(obj.quaternion);
-        this.finale.stow(slot++, obj);
+        // The parts come first in the island's item list. A later delivery must never move one already aboard.
+        this.finale.stow(i, obj);
         this.rocking.fly(i, obj, AHEAD, turn, dt);
       } else {
         if (!goes) glide(obj, item, lieAt(item.x, item.z, item.y));
         const special = item.kind === 'totem' || (isPart(item) && (!hunting || world.bloodMoon));
         glow.visible = special && obj.visible && !goes;
+        if (glow.visible && isPart(item)) glow.material.color.copy(GLOWING[item.kind as PartKind]);
         (glow.material as THREE.SpriteMaterial).opacity = (0.3 + Math.sin(time * 2.4) * 0.1) * (item.kind === 'totem' ? Math.min(1, Math.max(0, glow.position.distanceTo(this.camera.position) / 8 - 0.6)) : 1);
         glow.position.copy(obj.position);
         glow.position.y += 0.55;

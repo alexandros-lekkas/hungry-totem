@@ -537,16 +537,19 @@ export class Interact {
     this.rim.show(hint && body ? `${hint.kind}${hint.id}` : '', body, lit ? (lit.kind === 'item' || lit.kind === 'prop' ? 1.2 : 0.75) + this.flash : prey ? (eaten ? 0.55 : 0.7) : 0.45, this.flash > 0.05 ? '#9fb0c8' : hint?.kind === 'item' && world.items.find((i) => i.id === hint.id)?.kind === 'totem' ? '#6a4c30' : '#ffb45e', dt, time);
   }
 
-  /** Something you could use, up to 7 m off and close to the middle of your view. */
+  /** Look nearby first. Further away only a pickup straight ahead catches the light. */
   private ahead(world: World, p: Player): Thing | undefined {
     if (p.status !== 'up' || p.hiding >= 0 || p.limp > 0 || world.phase !== 'play') return undefined;
     let best = 0.22;
     let found: Thing | undefined;
+    let far: Thing | undefined, narrow = 0.12;
     const look = (o: { x: number; y: number; z: number }, kind: Thing['kind'], id: number) => {
       const d = reach(p, o);
-      if (d > 7) return;
+      if (d > 11 || (d > 7 && kind !== 'item')) return;
       const off = Math.abs(angleBetween(p.aim, Math.atan2(o.x - p.x, o.z - p.z)));
-      if (off < best) [best, found] = [off, { kind, id }];
+      if (d > 7) {
+        if (off < narrow) [narrow, far] = [off, { kind, id }];
+      } else if (off < best) [best, found] = [off, { kind, id }];
     };
     for (const i of seeming(world, p)) {
       // What still flies after a throw is not something to take yet.
@@ -559,7 +562,7 @@ export class Interact {
       // Nearly all of them are far off.
       if (Math.abs(h.x - p.x) <= 7 && Math.abs(h.z - p.z) <= 7) look(h, 'spot', i);
     }
-    return found;
+    return found ?? far;
   }
 
   private body(on: Thing): THREE.Object3D | undefined {

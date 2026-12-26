@@ -18,7 +18,7 @@ import type { Glow } from './post';
 import type { Mark } from '../sim/clues';
 
 const KIND: Record<MarkKind, number> = { 'fuel can': 0, battery: 1, propeller: 2, feet: 3 };
-const GLOWING = { 'fuel can': new THREE.Color('#ff9a2c'), battery: new THREE.Color('#58c8ff'), propeller: new THREE.Color('#dfe6c8') };
+export const GLOWING = { 'fuel can': new THREE.Color('#ff9a2c'), battery: new THREE.Color('#58c8ff'), propeller: new THREE.Color('#dfe6c8') };
 const HOME = new THREE.Color('#cfe4ff');
 /** How high the sign over a part reaches: over the bushes, so that it is seen from the next clearing. */
 const TALL = 9;

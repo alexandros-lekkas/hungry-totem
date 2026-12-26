@@ -59,6 +59,11 @@ const FLOOR = -0.52;
 const BENCH = 0.42;
 /** The boat lies beside this part of the pier. */
 const BERTH = PIER_SIZE.length - 4;
+/** Until the motor starts, show each delivery on the plank facing the pier. Side, height of the model origin,
+ * along the boat, turn. The propeller's lowest blade is 0.146 m above its origin. A second can sits on the middle bench. */
+const CARGO: [number, number, number, number][] = [
+  [0.63, -0.004, -1.04, -1.37], [0.63, -0.009, 0, -1.5], [0.63, -0.15, 1.04, -1.45], [-0.54, -0.15, -0.16, -1.25],
+];
 /** Where parts lie once the motor runs, out of the way of feet. */
 const HOLD: [number, number][] = [[-0.5, -0.8], [0.55, -0.8], [-0.1, 0.62], [0.1, -2.5], [0, 1.25], [0, -0.75]];
 /** At the end of the pier: how far out, how far to the side. The killer behind them has room for his shoulders. */
@@ -762,8 +767,10 @@ export class Finale {
     // They have done their work: from here on the picture belongs to the people.
     if (this.on && this.t > 0.8) obj.visible = false;
     const k = this.stowed;
-    this.deck.localToWorld(obj.position.set(-0.5 + (x + 0.5) * k, -0.05 + (FLOOR + 0.06) * k, -0.6 + n * 0.9 + (z + 0.6 - n * 0.9) * k));
+    const [side, height, along, turn] = CARGO[n % CARGO.length];
+    this.deck.localToWorld(obj.position.set(side + (x - side) * k, height + (FLOOR + 0.01 - height) * k, along + (z - along) * k));
     obj.quaternion.setFromRotationMatrix(this.deck.matrixWorld);
+    obj.rotateY(turn * (1 - k));
   }
 
   /** The lamp on the mast burns once the motor does. Round the killer: moonlight from behind, and a little from below. */

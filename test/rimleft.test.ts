@@ -49,4 +49,12 @@ it('glows round what lies here now, not round what lay there in the match you le
   expect.soft(glowing()).toEqual([]);
   watch(next, 20);
   expect.soft(glowing()).toEqual([40]);
+  // At ten metres a loose pickup catches the eye. A thrown one still in flight does not.
+  Object.assign(next.items[0], { kind: 'coconut', stuck: 0, z: 10 });
+  touchables.items[0].position.z = 10;
+  watch(next, 20);
+  expect.soft(glowing()).toEqual([40]);
+  next.items[0].hot = 1;
+  watch(next, 20);
+  expect.soft(glowing()).toEqual([]);
 });
