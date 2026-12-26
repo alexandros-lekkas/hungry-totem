@@ -265,7 +265,7 @@ function showMenu(screen: Screen = 'home', note = ''): void {
   curtain();
   session = undefined;
   alone();
-  $('note').textContent = note;
+  $('note').textContent = note.replace('Wi-Fi', 'Wi‑Fi');
   waiting.forget();
   ready.close();
   duelScreens.leave();
@@ -937,7 +937,7 @@ function tellList(): void {
   const mine = !!lobby?.hosting;
   $('listed').hidden = !mine;
   $('listed').ariaChecked = String(listed);
-  $('listed').querySelector('span')!.textContent = listed ? 'In the list' : 'Only by code';
+  $('listed').querySelector('span')!.textContent = listed ? 'Public' : 'Code only';
   const { name, look } = member();
   const room = mine && listed && !lobby!.shut ? { code: lobby!.code, host: name, look, people: Math.max(1, lobby!.who.length), most: MAX_PLAYERS, playing: raising || loading || (playing && !finished) } : undefined;
   if (mine) sessionStorage.setItem('listed', listed ? lobby!.code : '');
