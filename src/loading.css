@@ -13,7 +13,7 @@
 #shot .lamp { aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: radial-gradient(closest-side, #ffb75a5c, #ff9a3a1f 45%, transparent); mix-blend-mode: screen; opacity: 0.7; }
 #shot > .mist { left: -60%; width: 240%; height: 52%; bottom: -6%; background: url(/art/mist.webp) 0 0 / 50% 100% repeat-x; opacity: 0.5; will-change: transform; }
 #shot > .mist.two { bottom: -22%; opacity: 0.6; }
-#shot > .dark { inset: -2%; background: linear-gradient(0deg, #070b12e8 4%, #070b128c 24%, transparent 46%); }
+#shot > .dark { inset: -2%; background: linear-gradient(0deg, #070b12e8 4%, #070b128c 24%, transparent 46%), linear-gradient(90deg, #05091193, transparent 62%); }
 
 /* The sentence grows upwards and lifts the word. */
 #card h2 { margin: 0 0 12px; white-space: nowrap; font: 400 min(clamp(64px, 11vh, 118px), calc(172vw / var(--n, 8))) / 0.95 var(--ui-hand); letter-spacing: 0.01em; color: var(--ui-chalk); -webkit-text-stroke: 0; text-shadow: 0 0.04em 0.18em #000a; }
@@ -25,12 +25,7 @@
 #fuse .left { overflow: hidden; }
 #fuse .rope { position: absolute; inset: 0; background: url(/art/rope.webp) 0 50% / auto 100% repeat-x; }
 #fuse .spark { position: absolute; left: -30px; top: 50%; width: 60px; height: 60px; margin-top: -30px; border-radius: 50%; background: radial-gradient(closest-side, #fff3c8 8%, #ffb24a 17%, #e8601f88 30%, #e8601f22 58%, transparent); }
-/* Whoever is there has their name lit. */
-#here { position: absolute; right: var(--r); bottom: calc(var(--b) + 48px); display: flex; flex-flow: row wrap-reverse; justify-content: flex-end; gap: 4px 22px; max-width: 46vw; margin: 0; padding: 0; list-style: none; font: 400 22px / 1.2 var(--ui-hand); color: #e6dabd; }
-#here li { opacity: 0.66; }
-#here li::after { content: ' '; display: inline-block; min-width: 1em; }
-#here .here { opacity: 1; }
-#here .here::after { content: '\e005'; margin-left: 0.3em; }
+#here { position: absolute; top: var(--t); left: var(--l); margin: 0; padding: 0; list-style: none; font: 400 clamp(18px, 3vh, 26px) / 1 var(--ui-hand); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
 
 #lids { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; visibility: hidden; }
 #lids i { position: absolute; left: -15%; width: 130%; height: 68%; background: #05070a; }
@@ -39,6 +34,7 @@
 
 @media (max-aspect-ratio: 8/10) {
   #shot { left: calc((100vw - var(--w)) * 0.5); }
+  #shot > .dark { background: linear-gradient(0deg, #070b12eb 14%, #070b129c 52%, transparent 70%); }
   #card { padding: 0 20px calc(var(--b) + 42px); }
   #card h2 { font-size: min(clamp(54px, 17vw, 88px), calc(172vw / var(--n, 8))); }
   #card p { max-width: none; font-size: 22px; text-align: left; }
@@ -49,11 +45,6 @@
   #card h2 { margin-bottom: 4px; font-size: 58px; }
   #card p { max-width: 62vw; font-size: 21px; }
   #fuse { height: 18px; }
-}
-
-/* No room beside the sentence: the names go to the top. */
-@media (max-aspect-ratio: 11/10), (max-height: 520px) {
-  #here { left: max(20px, env(safe-area-inset-left)); right: 20px; max-width: none; justify-content: flex-start; bottom: auto; top: max(18px, env(safe-area-inset-top)); font-size: 20px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -75,9 +66,9 @@
   /* A killer: first the eyes, then the rest of him. */
   #card[data-role=killer]:not([hidden]) .lid { animation: wake 0.5s 0.12s cubic-bezier(0.5, 0, 0.2, 1) backwards, blink 5.3s 3.4s infinite; }
   @keyframes wake { from { transform: scaleY(1); } }
-  /* The word, as it is painted. */
-  #card:not([hidden]) h2 { animation: word 0.45s 0.1s cubic-bezier(0.4, 0.1, 0.4, 1) backwards; }
-  @keyframes word { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% -5% -20% 0); } }
+  /* Show the entire role at once. */
+  #card:not([hidden]) h2 { animation: word 0.26s ease-out backwards; }
+  @keyframes word { from { opacity: 0; transform: translateY(8px); } }
 
   /* Into it. The card is gone behind closed lids. */
   #card { transition: opacity 0s 0.17s, display 0s 0.17s allow-discrete; }

@@ -10,12 +10,12 @@ export interface Show { clip: string; word: string; key?: Deed; picture: string 
 const HIT = { word: 'Hit', key: 'Click', picture: 'swipe' } as const;
 const HIDE: Show = { clip: 'survivor-hide', word: 'Hide', key: 'KeyE', picture: 'bush' };
 export const SHOWS: Record<Who, Show[]> = {
-  survivor: [{ clip: 'survivor-free', word: 'Free the parts', key: 'KeyE', picture: 'hands' }, HIDE, { clip: 'survivor-escape', word: 'Escape', key: 'KeyE', picture: 'boat' }],
-  traitor: [{ clip: 'traitor-tell', word: 'Tell him', key: 'KeyF', picture: 'whisper' }, { clip: 'traitor-steal', word: 'Steal', key: 'KeyF', picture: 'mask' }, HIDE],
+  survivor: [{ clip: 'survivor-free', word: 'Get boat parts', key: 'KeyE', picture: 'hands' }, HIDE, { clip: 'survivor-escape', word: 'Escape', key: 'KeyE', picture: 'boat' }],
+  traitor: [{ clip: 'traitor-tell', word: 'Tell the killer', key: 'KeyF', picture: 'whisper' }, { clip: 'traitor-steal', word: 'Steal', key: 'KeyF', picture: 'mask' }, HIDE],
   fisherman: [{ clip: 'fisherman-hit', ...HIT }, { clip: 'fisherman-hook', word: 'Hook', key: 'KeyF', picture: 'hook' }, { clip: 'fisherman-swim', word: 'Swim', picture: 'sea' }],
   clown: [{ clip: 'clown-hit', ...HIT }, { clip: 'clown-trap', word: 'Disguise + trap', key: 'KeyF', picture: 'mask' }],
-  junkman: [{ clip: 'junkman-hit', ...HIT }, { clip: 'junkman-part', word: 'Turn into a boat part', key: 'KeyF', picture: 'take' }, { clip: 'junkman-burst', word: 'Burst out', key: 'Click', picture: 'swipe' }],
-  hermit: [{ clip: 'hermit-hit', ...HIT }, { clip: 'hermit-trap', word: 'Trap', key: 'KeyF', picture: 'snare' }, { clip: 'hermit-plants', word: 'In plants', picture: 'plants' }],
+  junkman: [{ clip: 'junkman-hit', ...HIT }, { clip: 'junkman-part', word: 'Mimic a part', key: 'KeyF', picture: 'take' }, { clip: 'junkman-burst', word: 'Burst out', key: 'Click', picture: 'swipe' }],
+  hermit: [{ clip: 'hermit-hit', ...HIT }, { clip: 'hermit-trap', word: 'Trap', key: 'KeyF', picture: 'snare' }, { clip: 'hermit-plants', word: 'Hide in plants', picture: 'plants' }],
 };
 
 /** Those that move. The others stand still for now. */

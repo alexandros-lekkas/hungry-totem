@@ -36,7 +36,7 @@
 #ring svg { position: absolute; inset: 0; width: 100%; height: 100%; rotate: -90deg; }
 #ring circle { fill: none; stroke: #3f201633; stroke-width: 6; }
 #ring circle + circle { stroke: var(--ui-blood, #c8402f); stroke-dasharray: 100; stroke-dashoffset: calc(var(--left, 100) - 100); transition: stroke-dashoffset 1s linear; }
-#ring b { font: 400 24px / 1 var(--ui-cut); font-variant-numeric: tabular-nums; }
+#ring b { font: 400 20px / 1 var(--ui-cut); font-variant-numeric: tabular-nums; }
 /* Said. The others still read. */
 .sent #next { pointer-events: none; opacity: 0.75; }
 .sent #ring > * { display: none; }
@@ -47,30 +47,64 @@ body:has(#card.paged:not([hidden])) #mic { top: max(16px, env(safe-area-inset-to
 
 @media (max-aspect-ratio: 8/10) {
   /* The face over the word. */
-  #card.paged #shot .front .runner { top: 12%; left: 30%; height: 44%; }
-  #card.paged { --gap: 16px; padding-bottom: calc(var(--b) + 172px); }
+  #card.paged #shot .front .runner { top: 6%; left: 30%; height: 44%; }
+  #card.paged { --gap: 16px; padding-bottom: calc(var(--b) + 160px); }
   #card.paged > #pinned { left: 16px; right: auto; }
   #shows { --s: auto; gap: 12px; align-self: stretch; }
   #shows li { flex: 1 1 0; min-width: 0; }
-  #shows figure { aspect-ratio: 4 / 5; }
   /* Two are wider, so no taller. */
   #shows li:nth-last-child(2):first-child figure, #shows li:nth-last-child(2):first-child + li figure { aspect-ratio: 6 / 5; }
   #shows li > b { margin-top: 12px; font-size: 19px; }
   #shows { --part: 27px; }
   #shows em { padding: 3px; }
   #shows u { right: 4px; top: 4px; gap: 2px; }
-  #pages footer { left: 20px; right: 20px; flex-direction: column; align-items: stretch; gap: 14px; }
+  #pages footer { left: 20px; right: 20px; flex-direction: column; align-items: stretch; gap: 8px; }
   #ready-place { flex: none; order: 0; min-height: 48px; }
   #pages .btn.main { --h: 92px; justify-content: center; font-size: 40px; }
 }
 @media (max-height: 520px) {
-  #card.paged { --gap: 10px; padding-bottom: calc(var(--b) + 84px); }
+  #card.paged { --gap: 10px; padding-bottom: calc(var(--b) + 92px); }
   #shows { --s: min(33vh, 17vw); gap: 14px; }
   #shows li > b { margin-top: 9px; font-size: 18px; }
   #shows { --part: 26px; }
   #shows em { padding: 3px; }
   #pages .btn.main { --h: 70px; min-width: 190px; }
   #ring { width: 44px; height: 44px; }
+  #ring b { font-size: 17px; }
 }
 /* His own trick needs two lines and a sentence: on a phone held sideways the title would be pushed off the top. */
 @media (max-height: 420px) { #shows:has(.junkman) figure { aspect-ratio: 1.3; } }
+
+#shows :is(video,img) { filter: brightness(1.13); }
+#card.paged h2, #card.paged p { text-shadow: var(--ui-cutout); }
+#pages.sent #next { opacity: 1; filter: none; }
+@media (max-aspect-ratio: 8/10) {
+  #card.paged h2 { font-size: min(14vw, calc(157vw / var(--n, 8))); }
+  #card.paged p { font-size: clamp(17px, 5vw, 22px); }
+  #shows { --sign: 44px; min-height: min(55vw, 25vh); }
+  #shows li > b { text-wrap: balance; }
+  #pages .btn.main { --h: 82px; font-size: 34px; }
+}
+@media (max-height: 520px) {
+  #card.paged h2 { font-size: min(13vh, 6vw); }
+  #card.paged p { font-size: clamp(16px, 5vh, 21px); }
+  #shows { --s: min(31vh, 15vw); }
+  #pages footer { gap: 18px; }
+  #pages .btn.main { font-size: 25px; gap: 8px; }
+}
+
+@media (min-aspect-ratio: 4/5) {
+  #card.paged[data-art=fisherman] h2 { font-size: min(10vh, 5.5vw); }
+  #card.paged[data-art=fisherman] #shot { left: 0; }
+}
+/* The boat remains on the escape button. Only the extra route needs an explanation. */
+#shows li:has(.survivor) .ways > span:first-child { display: none; }
+#shows u:not(.ways) { gap: 0; right: 50%; translate: 50% 0; padding: 2px; background: #101725d9; border-radius: 20px; }
+#shows u:not(.ways) em { background: none; box-shadow: none; }
+@media (max-aspect-ratio: 4/5) {
+  #shows u:not(.ways) { --part: min(6.3vw, 29px); }
+}
+@media (min-aspect-ratio: 4/5) {
+  #card.paged[data-art=survivor] #shot { left: 0; }
+}
+#pages.sent #ring { box-shadow: inset 0 3px 2px #bde29173, inset 0 -4px 3px #162c1680, 0 2px 3px #25171266; }

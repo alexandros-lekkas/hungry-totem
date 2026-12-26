@@ -118,6 +118,8 @@ export class Loading {
       return this.show(role === 'killer' ? key : this.art);
     }
     this.from = performance.now();
+    $('here').replaceChildren();
+    delete $('here').dataset.now;
     this.at = 0;
     // The photo of the last night (tonight.ts).
     card.querySelector('#pinned')?.remove();
@@ -268,7 +270,12 @@ export class Loading {
     const box = $('here');
     if (box.dataset.now === now) return;
     box.dataset.now = now;
-    box.replaceChildren(...(list.length > 1 ? list : []).map(({ name, here }) => Object.assign(document.createElement('li'), { textContent: name, className: here ? 'here' : '' })));
+    const count = list.filter((p) => p.here).length;
+    box.replaceChildren();
+    if (list.length > 1) box.append(Object.assign(document.createElement('li'), {
+      textContent: `${count} of ${list.length} ready`,
+      title: list.filter((p) => !p.here).map((p) => p.name).join(', '),
+    }));
   }
 
   /** Into your own eyes: they fall shut in the picture and open in the match. */

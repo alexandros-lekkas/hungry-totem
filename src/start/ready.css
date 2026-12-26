@@ -10,3 +10,13 @@
 #ready > b { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; border-radius: 3px; background: url(/art/rope.webp) 0 50% / auto 100% repeat-x; transform-origin: 0 50%; }
 #ready > b[hidden] { display: none; }
 @media (max-width: 600px) { #ready { gap: 6px; } }
+
+@media (max-width: 600px) {
+  #ready > span { margin-left: 9px; font-size: 18px; }
+  #ready > i { height: 36px; }
+  #ready .in::after { width: 14px; height: 14px; bottom: 0; }
+}
+@media (max-height: 520px) {
+  #ready > span { font-size: 19px; }
+  #ready { gap: 6px; }
+}

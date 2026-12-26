@@ -86,11 +86,15 @@ export class Pages {
     if (!ring || ring.dataset.left === now) return;
     ring.dataset.left = now;
     ring.style.setProperty('--left', String((100 * Math.max(0, Math.ceil(left) - 1)) / of));
-    ring.querySelector('b')!.textContent = now;
+    ring.querySelector('b')!.textContent = now + 's';
   }
   /** Ready, the others still read. */
   sent(): void {
-    this.box?.classList.add('sent');
+    if (!this.box) return;
+    this.box.classList.add('sent');
+    const next = $<HTMLButtonElement>('next', this.box);
+    next.disabled = true;
+    next.querySelector('span')!.textContent = 'Waiting';
   }
   close(): void {
     if (this.box) dropFilms();
