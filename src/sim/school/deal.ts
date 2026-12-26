@@ -40,7 +40,7 @@ export class Deal extends Crew {
         sign: () => (thief.carry >= 0 ? this.above(thief, 'fist', 'Click', 1.6) : undefined),
       },
       {
-        id: 'offer', say: `I made ${thief.name} an offer. Now you.`, help: 'Yes or no? Here it costs nothing.',
+        id: 'offer', say: 'Try selling a friend. Only I hear you.', help: 'Choose Sell a friend to practise.',
         begin: () => this.ask(),
         keep: () => {
           // No is an answer too. Here it only asks again.

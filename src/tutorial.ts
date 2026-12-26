@@ -157,7 +157,7 @@ export class Tutorial {
       this.say(help, me);
     }
     this.lantern(lesson, p);
-    this.show(lesson.sign && p.status === 'up' && p.limp <= 0 && p.hiding < 0 ? this.what(lesson.sign, p, since) : undefined, since, lesson.sign);
+    this.show(lesson.sign && p.limp <= 0 && p.hiding < 0 ? this.what(lesson.sign, p, since) : undefined, since, lesson.sign);
     this.offer.hidden = !lesson.offer;
   }
 

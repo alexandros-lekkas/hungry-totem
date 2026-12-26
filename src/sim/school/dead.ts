@@ -23,14 +23,14 @@ export class Dead extends Crew {
     const boo = () => (me.trick > 0 || hunter.limp > 0 ? undefined : this.above(hunter, 'ghost', 'KeyF', 5));
     return [
       {
-        id: 'hurl', say: 'You are dead. Throw something at him.', help: 'Beside the crate. Look at him.',
+        id: 'hurl', say: 'Float to the crate. Throw it at him.', help: 'Beside the crate. Look at him.',
         begin: () => { this.come(9, 10); this.bring(this.crate, this.front(3.5, 1.6)); }, done: () => this.fell,
         sign: () => {
           const o = this.game.world.props[this.crate];
-          return me.trick > 0 ? undefined : dist(o, me) > 3.5 ? this.on(o, 'hurl') : this.above(hunter, 'hurl', 'KeyF', 15);
+          return me.trick > 0 ? undefined : dist(o, me) > 3.5 ? { at: { x: o.x, y: o.y + 0.9, z: o.z }, picture: 'hurl' } : this.above(hunter, 'hurl', 'KeyF', 15);
         },
       },
-      { id: 'boo', say: `Now he wants ${friend.name}. Frighten him.`, help: 'Right beside him. Boo.', begin: () => this.again(1), done: () => me.hp > 1, sign: boo },
+      { id: 'boo', say: `Get close. Scare him near ${friend.name}.`, help: 'Right beside him. Boo.', begin: () => this.again(1), done: () => me.hp > 1, sign: boo },
       { id: 'rise', say: 'Once more, and you live.', help: `Beside him, near ${friend.name}. Boo.`, begin: () => this.again(2), done: () => me.status === 'up', sign: boo },
     ];
   }

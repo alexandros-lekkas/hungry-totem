@@ -164,18 +164,18 @@ export class Killer extends Chapter {
         },
       },
       {
-        id: 'guard', say: `Three hits. Now wait: ${b} comes to help.`, help: `Hit ${b}.`,
+        id: 'guard', say: `Three hits. Hit ${b} before they can help.`, help: `Hit ${b}.`,
         done: () => this.struck,
         sign: () => on(friend, 'swipe'),
       },
       {
-        id: 'floored', say: `${b} throws coconuts. Get up again.`, help: 'On the ground? Jump, again and again.',
+        id: 'floored', say: 'Knocked down? Keep jumping to get up.', help: 'On the ground? Jump, again and again.',
         begin: () => { this.threw = this.now - THROWS + 2.5; this.misses = -1; },
         keep: () => { if (this.me.limp > 0) this.misses = -1; },
         done: () => this.rises && this.me.limp <= 0,
       },
       {
-        id: 'boat', say: `${b} starts the boat. Nobody leaves me.`, help: `End of the pier. Hit ${b}.`,
+        id: 'boat', say: `Hit ${b} before the boat leaves!`, help: `End of the pier. Hit ${b}.`,
         begin: () => void (w.engine = 0.3),
         done: () => this.struck,
         sign: () => on(friend, 'boat'),

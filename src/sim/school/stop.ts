@@ -29,7 +29,7 @@ export class Stop extends Crew {
         sign: () => (hunter.limp > 0 ? undefined : this.above(hunter, 'fist', 'Click', 2.2)),
       },
       {
-        id: 'gun', say: 'The old musket. One shot.', help: 'Wait until he stands still.',
+        id: 'gun', say: 'Musket. Aim at his chest.', help: 'Put the dot on his chest. Fire.', finger: 'Drag Fire to aim. Let go to shoot.',
         begin: () => this.come(9), keep: () => this.load(), done: () => this.fell && hunter.stun > 2,
         sign: () => {
           const gun = this.lying('musket');

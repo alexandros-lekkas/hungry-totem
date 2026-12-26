@@ -1,5 +1,5 @@
 /** The first chapter: find the part, mend the boat, hide, help, throw, and what a traitor does. The first night of old, for one. */
-import { BOAT_REACH, GONE, IN_BOAT, ON_GROUND, REACH, TICK, idleInput, isFood, isPart, nearestSpot, type Input, type Item, type Player } from '../game';
+import { ABOARD, BOAT_REACH, GONE, IN_BOAT, ON_GROUND, REACH, TICK, idleInput, isFood, isPart, nearestSpot, type Input, type Item, type Player } from '../game';
 import { BOAT, CAMP, HIDING_SPOTS, dist, floorAt, landHeight, pierPoint, sizeFor, type Vec2, gapTo, solidsAt } from '../island';
 import { Body, angleTo } from '../botbody';
 import { Pose, reach, runs } from '../move';
@@ -49,10 +49,10 @@ export class FirstChapter extends Chapter {
       { id: 'walk', say: 'Psst. Over here.', help: 'The big stone head. Over here.', lamp, begin: () => this.guide(spots.first), done: () => dist(me, spots.first) < 3.6, sign: () => ({ at: up(spots.first, 1.5), picture: 'walk' }) },
       { id: 'run', say: 'Now run.', help: 'Hold it while you walk.', finger: 'Push the stick past its ring.', lamp, begin: () => this.guide(spots.second), done: () => this.sprinted > 0.8, sign: () => ({ at: up(spots.second, 1.5), picture: 'run' }) },
       { id: 'lantern', say: 'Take the lantern. Its owner is finished with it.', help: 'The lantern. Beside me.', lamp, done: () => me.lantern, sign: () => ({ at: up(spots.lamp, 1), picture: 'lantern', key: 'KeyE', badge: 'take', reach: REACH }) },
-      { id: 'part', say: 'That fell off your boat. I may have pushed.', help: 'It shines. Pick it up.', begin: () => this.guide(clear(-6, 2.5)), done: () => part.holder !== ON_GROUND, sign: mend },
-      { id: 'boat', say: 'Put it back on the boat. It is your only way off.', help: 'End of the pier. Your boat.', begin: () => this.guide(spots.helm), done: () => part.holder === IN_BOAT, sign: mend },
+      { id: 'part', say: 'The boat needs fuel, a battery and a propeller.', help: 'Pick up the red fuel can.', begin: () => this.guide(clear(-6, 2.5)), done: () => part.holder !== ON_GROUND, sign: mend },
+      { id: 'boat', say: 'Take the fuel can to the boat.', help: 'End of the pier. Your boat.', begin: () => this.guide(spots.helm), done: () => part.holder === IN_BOAT, sign: mend },
       {
-        id: 'hide', say: 'He heard you. Hide!', help: 'Into a bush. Before he sees you.',
+        id: 'hide', say: 'He heard you. Hide in a bush!', help: 'Into a bush. Before he sees you.',
         begin: () => {
           this.guide(clear(-9, -5));
           // The part drops into the boat with a clang, and that is what he heard.
@@ -63,7 +63,7 @@ export class FirstChapter extends Chapter {
         keep: () => {
           if (me.hiding >= 0 && this.hid < 0) {
             this.hid = this.now;
-            this.say('He hunts by light and noise. Be neither.');
+            this.say('Stay quiet. He hunts by light and sound.');
           }
           if (this.hunt === 'lurk' && this.hid >= 0 && me.hiding >= 0 && this.now - this.hid > 2) this.setHunt('friend');
           if (this.hunt === 'friend' && friend.status === 'down') this.setHunt('leave');
@@ -73,9 +73,9 @@ export class FirstChapter extends Chapter {
         // Out of the bush you watch him: what he hears, he goes for.
         watch: () => (me.hiding >= 0 && this.now - this.hid < 1.6 ? { x: hunter.x, z: hunter.z } : undefined),
       },
-      { id: 'friend', say: `He got ${friend.name}. Help them up.`, help: 'Stay close and hold it.', done: () => friend.status === 'up', sign: () => ({ at: up(friend, 1.1), picture: 'heart', key: 'KeyE', hold: true, reach: REACH, hurry: true }) },
+      { id: 'friend', say: `Hold to help ${friend.name} up.`, help: 'Stay close and hold it.', done: () => friend.status === 'up', sign: () => ({ at: up(friend, 1.1), picture: 'heart', key: 'KeyE', hold: true, reach: REACH, hurry: true }) },
       {
-        id: 'lob', say: 'He is back. Coconut. His head.', help: 'Look at him. Then throw.',
+        id: 'lob', say: 'Throw a coconut at his head!', help: 'Look at him. Then throw.',
         begin: () => {
           me.food = 2;
           this.arrive(around(me, 13, AHEAD, (at) => throwable(me, at)), 'bait');
@@ -86,22 +86,27 @@ export class FirstChapter extends Chapter {
         sign: () => (hunter.limp > 0 ? undefined : { at: up(hunter, 2.9), picture: 'throw', key: 'KeyF', badge: 'coconut', reach: 13, hurry: true }),
       },
       {
-        id: 'heal', say: 'Not you too. Run!', help: 'You are hurt. Find the bandage.',
+        id: 'heal', say: 'Here he comes again.', help: 'You are hurt. Find the bandage.',
         begin: () => { me.food = 0; this.struck = false; this.setHunt('leave'); },
         keep: () => this.wounds(),
         done: () => this.struck && me.hp >= 3 && me.limp <= 0,
         sign: () => (this.bandage.holder === ON_GROUND ? { at: up(this.bandage, 0.8), picture: 'heart', key: 'KeyE', badge: 'bandage', reach: REACH, hurry: true } : undefined),
       },
-      { id: 'engine', say: 'All parts in. Start it.', help: 'Hold it until it runs.', begin: () => this.guide(spots.helm), done: () => this.crank(), sign: mend },
+      { id: 'engine', say: 'All three parts! Hold to start the boat.', help: 'Hold it until it runs.', begin: () => this.guide(spots.helm), done: () => this.crank(), sign: mend },
       {
         id: 'thief', say: `${friend.name} is a traitor! They took your part. Hit them!`, help: `Get close. Hit ${friend.name}.`,
         begin: () => { this.robbed = true; },
         done: () => friend.carry < 0 && (friend.limp <= 0 || part.holder !== ON_GROUND),
         sign: () => (friend.carry < 0 ? undefined : { at: up(friend, 2.3), picture: 'fist', key: 'Click', reach: 2.5, hurry: true }),
       },
-      { id: 'again', say: 'Put it back. Quick.', help: 'Hold it until it runs.', begin: () => this.guide(spots.helm), done: () => this.crank(), sign: mend },
-      { id: 'gift', say: 'Now you. Keep them here for me, and I let you live.', help: 'Yes or no?', offer: true, begin: () => { this.guide(spots.helm); this.answered = false; }, keep: () => { w.sailing = 6; }, done: () => this.answered },
-      { id: 'end', say: 'I may ask again. Nobody hears the answer.', begin: () => this.sound('engine', BOAT), keep: () => { w.sailing = 6; }, done: () => true },
+      { id: 'again', say: 'Put it back. Start the boat again.', help: 'Hold it until it runs.', begin: () => this.guide(spots.helm), done: () => this.crank(), sign: mend },
+      { id: 'gift', say: 'Keep them here and live. Only I hear your answer.', help: 'Yes or no?', offer: true, begin: () => { this.guide(spots.helm); this.answered = false; }, keep: () => { w.sailing = 6; }, done: () => this.answered },
+      {
+        id: 'end', say: 'Stay by the boat to escape.', help: 'Back to the end of the pier.',
+        begin: () => this.sound('engine', BOAT), keep: () => { w.sailing = 6; },
+        done: () => dist(me, BOAT) < ABOARD,
+        sign: () => ({ at: { ...BOAT, y: 2.5 }, picture: 'boat' }),
+      },
     ];
   }
 
@@ -113,7 +118,7 @@ export class FirstChapter extends Chapter {
     this.friend = w.players.at(-2)!;
     for (const p of [this.friend, this.hunter]) this.legs.set(p, new Body(game, this.bots.planner, this.bots.rng, p, 1));
     this.spots = {
-      start: clear(-41, 0), first: clear(-33, 4), second: clear(-16, -3), lamp: clear(-15, 0.5), can: clear(-4, 5), shore: clear(-3, -1.5),
+      start: clear(-41, 0), first: clear(-33, 4), second: clear(-16, -3), lamp: clear(-14, -3), can: clear(-4, 0), shore: clear(-3, -1.5),
       lurk: clear(-15, 7), wood: clear(-46, 10), helm: { ...pierPoint(20), y: 1.2 },
     };
     this.part = game.parts.find((i) => i.kind === 'fuel can')!;

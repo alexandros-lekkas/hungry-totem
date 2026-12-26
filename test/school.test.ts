@@ -6,7 +6,7 @@ import { readFor } from '../src/sim/school/chapter';
 import { FIRST } from '../src/sim/school/first';
 import { hasIcon } from '../src/hud-icons';
 import { IN_BOAT, TICK, idleInput, isPart, nearestSpot, type Input, type Player } from '../src/sim/game';
-import { HIDING_SPOTS, dist, floorAt, makeRng, pierPoint, type Vec2 } from '../src/sim/island';
+import { HIDING_SPOTS, clearLine, dist, floorAt, makeRng, pierPoint, type Vec2 } from '../src/sim/island';
 import { Planner } from '../src/sim/path';
 import { physicsReady } from '../src/sim/physics';
 import { Body, angleTo, freshOrders } from '../src/sim/botbody';
@@ -158,6 +158,8 @@ describe('the first chapter', () => {
     expect(HIDING_SPOTS.filter((h) => dist(h, foot) < 24).length).toBeGreaterThanOrEqual(8);
     expect(host.game.world.lesson!.step).toBe('walk');
     expect(host.game.parts.filter((i) => i.holder !== IN_BOAT)).toHaveLength(1);
+    const can = host.game.parts.find((i) => i.kind === 'fuel can')!;
+    expect(clearLine(host.game.world.lesson!.lamp!, can)).toBe(true);
     expect(host.game.world.players.map((p) => p.role)).toEqual(['survivor', 'traitor', 'killer']);
     host.end();
   });
@@ -185,6 +187,20 @@ describe('the first chapter', () => {
     host.night!.leave();
     vi.advanceTimersByTime(50);
     expect(ended).toEqual([true]);
+    host.end();
+  });
+
+  it('waits for you to get back to the boat after the offer', () => {
+    const host = open();
+    const w = host.game.world;
+    goTo(host, 'end');
+    for (let i = 0; i < 30 / TICK; i++) host.tick(idleInput());
+    expect(w.lesson!.step).toBe('end');
+    expect(w.lesson!.sign?.picture).toBe('boat');
+    Object.assign(w.players[0], pierPoint(21), { y: 1.2 });
+    host.tick(idleInput());
+    expect(w.lesson!.free).toBe(true);
+    expect(host.night!.over).toBe(false);
     host.end();
   });
 

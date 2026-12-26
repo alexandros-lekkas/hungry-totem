@@ -36,13 +36,13 @@ export class Save extends Crew {
         sign: () => this.above(friend, 'take', 'KeyE', REACH, { badge: 'snare' }),
       },
       {
-        id: 'lift', say: `He is here for ${friend.name}!`, help: `${friend.name} is down. Stay close and hold it.`,
+        id: 'lift', say: `When ${friend.name} falls, hold to help them up.`, help: `${friend.name} is down. Stay close and hold it.`,
         begin: () => { fresh(); this.wound(friend); },
         keep: () => this.struck(friend), done: () => this.sprung && friend.status === 'up',
         sign: () => (friend.status === 'down' ? this.above(friend, 'heart', 'KeyE', REACH, { hold: true }) : undefined),
       },
       {
-        id: 'crawl', say: 'Now you.', help: 'You can crawl. The bandage.',
+        id: 'crawl', say: 'Crawl to the bandage.', help: 'You can crawl. The bandage.',
         begin: () => { fresh(); this.wound(me); },
         keep: () => {
           this.struck(me);
@@ -57,7 +57,7 @@ export class Save extends Crew {
         },
       },
       {
-        id: 'feed', say: 'I am hungry. Feed me, and I give you a heart.', help: 'A coconut. In my mouth.',
+        id: 'feed', say: 'Feed me. I lie more when hungry.', help: 'Give me a coconut for a heart.',
         begin: () => void (me.hp = Math.min(me.hp, 2)),
         keep: () => {
           this.feed();
