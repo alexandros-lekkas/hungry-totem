@@ -6,7 +6,7 @@ import { solid } from './things';
 
 const { exp, max, min, sin } = Math;
 /** Where its arms begin. */
-const SHOULDER = [0.088, 0.3, 0.015] as const;
+const SHOULDER = [0.088, 0.24, 0.015] as const;
 /** Twenty times a second is too few for a clap: between them each has a clock that runs on. */
 const clocks = new WeakMap<THREE.Object3D, number>();
 

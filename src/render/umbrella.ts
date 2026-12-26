@@ -26,7 +26,7 @@ export const WORN: OnBelt = {
     const pole = new Clay(221);
     pole.tube([[0, 0.12, 0], [0, LONG, 0]], 0.021, { color: '#8b6a44', pattern: PLANKS, sides: 7 });
     // The handle is a hook.
-    pole.tube([[0, 0.16, 0], [0, 0.05, 0], [0.03, 0.01, 0], [0.08, 0.01, 0], [0.1, 0.06, 0]], 0.028, { color: '#6b3a2c', pattern: SMOOTH, sides: 7 });
+    pole.tube([[0, 0.16, 0], [0, 0.07, 0], [0.03, 0.03, 0], [0.08, 0.03, 0], [0.1, 0.08, 0]], 0.028, { color: '#6b3a2c', pattern: SMOOTH, sides: 7 });
     pole.blob([0, LONG + 0.02, 0], [0.03, 0.06, 0.03], { color: '#c39a45', pattern: SMOOTH, lump: 0, fine: 6 });
     // From its top downwards, so that it folds along the pole.
     const c = new Clay(222);

@@ -19,7 +19,7 @@ const MANY = PLAIN ? 0.5 : 1;
 /** Rings of small red tubes round a cord, the lowest first: they go off from below. */
 const [RINGS, EACH, HIGH] = [6, 5, 0.42];
 /** The end of the fuse, below. */
-const WICK = new THREE.Vector3(0.05, 0.02, 0.06);
+const WICK = new THREE.Vector3(0.05, 0.01, 0.06);
 
 let perRing = 0;
 let whole: THREE.BufferGeometry | undefined;
@@ -46,9 +46,10 @@ function geometry(): THREE.BufferGeometry {
     shape(tube(0.012, 0.012, HIGH - 0.03, 6), '#8a6a45', WORN, { at: [0, HIGH / 2 + 0.01, 0] }),
     shape(tube(0.034, 0.046, 0.05, 8), '#f0b63c', SMOOTH, { at: [0, 0.352, 0] }),
     shape(new THREE.TorusGeometry(0.026, 0.008, 5, 10), '#8a6a45', WORN, { at: [0, HIGH + 0.012, 0] }),
-    shape(tube(0.006, 0.006, 0.09, 5), '#cbbfa5', WORN, { at: [0.025, 0.045, 0.03], turn: [0.7, 0, -0.55] }),
+    shape(tube(0.006, 0.006, 0.09, 5), '#cbbfa5', WORN, { at: [0.025, 0.055, 0.03], turn: [0.7, 0, -0.55] }),
   );
-  return (whole = join([...parts, ...rings]));
+  // The lowest tubes touch the ground.
+  return (whole = join([...parts, ...rings]).translate(0, -0.02, 0));
 }
 const make = (): THREE.Object3D => {
   // Its own copy, for what is left of it gets less.
@@ -58,7 +59,7 @@ const make = (): THREE.Object3D => {
 };
 holds('crackers', {
   // Away from the face, and it dangles.
-  hand: [0.33, 0.04, 0.3], elbow: 1, own: [0.3, -0.12, 0.72], grip: [0, 0.405, 0], size: 1, ownSize: 0.8, throws: true, hangs: true,
+  hand: [0.33, 0.04, 0.3], elbow: 1, own: [0.3, -0.12, 0.72], grip: [0, 0.385, 0], size: 1, ownSize: 0.8, throws: true, hangs: true,
   turn: (p, t) => [0.12 * sin(t * 7.3) - 0.02 * p.speed, 0, 0.1 * sin(t * 5.9 + 1)],
 });
 const AT = new THREE.Vector3();
