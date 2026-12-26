@@ -196,7 +196,12 @@ function roof(c: Clay, w: number, d: number, h: number, y: number, { color, that
   ];
   const [rows, wide, thick] = thatch ? [Math.ceil(slope / 0.62), 0.36, 0.13] : [Math.ceil(slope / 0.5), 0.56, 0.085];
   for (const s of [-1, 1]) {
-    c.sheet((u, v) => on(s, u, v), 6, 3, { color: '#33261c', pattern: PLANKS, flip: s < 0, rest: (u, v) => [v * slope, u * w, 0.18] });
+    // Seen from under the open fishing shack, the lining must clear the bottoms of the shingles.
+    const lining = w === 8.6 && d === 8 && h === 1.7 ? 0.085 : 0;
+    c.sheet((u, v) => {
+      const [x, height, z] = on(s, u, v);
+      return [x, height - lining, z];
+    }, 6, 3, { color: '#33261c', pattern: PLANKS, flip: s < 0, rest: (u, v) => [v * slope, u * w, 0.18] });
     c.tube([0, 0.25, 0.5, 0.75, 1].map((u) => on(s, u, 0.015, -0.05)), 0.095, { color: DARK, pattern: PLANKS, sides: 5, steps: 6 });
     for (let r = 0; r < rows; r++) {
       const n = Math.round(w / wide) + (r % 2);
@@ -377,46 +382,136 @@ function distress(c: Clay, w: number, d: number, door: number): void {
   });
 }
 
-/** The fisher hung the bones of the catch over the landing. The last flood reached the rafters. */
-function fishHouse(c: Clay): void {
-  const bone = { color: '#e5c998', pattern: PLASTER };
-  const green = { color: '#78dca7', pattern: GLOW };
-  // A line of green fishing floats follows both eaves, visible even from the back walk.
-  for (const side of [-1, 1]) {
-    c.sheet((u, v) => [(u - 0.5) * 8.5, 3.39 - 0.26 * Math.sin(u * Math.PI) + v * 0.045, side * 4.12], 8, 1, { color: OAK });
-    for (let i = 1; i < 8; i++) {
-      const t = i / 8;
-      c.lathe([(t - 0.5) * 8.5, 3.39 - 0.26 * Math.sin(t * Math.PI), side * 4.12], [[0, -0.29], [0.14, -0.12], [0, 0]], 5, i === 3 ? bone : green);
+/** Carved in sections, each with a rolled edge. The two halves of the fork share a root. */
+function catchSign(c: Clay): void {
+  const bone = { color: '#ffe1a6', pattern: PLASTER };
+  const green = { color: '#79efba', pattern: GLOW };
+  const iron = { color: '#233034', pattern: IRON };
+  // Two straps fold over the verge and down behind the spine.
+  for (const x of [-1.53, 1.24]) {
+    const y = 1.38 - Math.abs(x) * 0.39;
+    c.beam([x, 0, 0], [x, y, 0], 0.105, 0.11, { color: '#b57b39' });
+    c.box([x, y - 0.08, -0.12], [0.2, 0.13, 0.41], iron);
+  }
+  c.box([-0.07, 0, 0.09], [3.25, 0.19, 0.16], { color: DARK });
+  // Each station gives the distance along the carving and its two edges.
+  const carve = (stations: number[][], z: number, depth: number, side = 0, mirror = 1) => {
+    const edge = [[1, 0.65], [0.86, 1], [-0.86, 1], [-1, 0.65], [-1, -0.65], [-0.86, -1], [0.86, -1], [1, -0.65]];
+    const last = stations.length - 1;
+    c.sheet((u, v) => {
+      const i = Math.round(v * (last + 2)) - 1;
+      const [x, lo, hi] = stations[Math.max(0, Math.min(last, i))];
+      const [r, h] = edge[Math.round(u * 8) % 8];
+      const k = i < 0 || i > last ? 0 : 1;
+      const y = (hi + lo + k * r * (hi - lo)) / 2;
+      const d = z + h * depth * k;
+      return side ? [y, side * x, d] : [x, mirror * y, d];
+    }, 8, last + 2, { ...bone, round: true, flip: side > 0 || mirror < 0, light: (u, v) => 1.1 + 0.14 * Math.sin(v * 12 + u * 5) });
+  };
+  for (const s of [-1, 1]) {
+    carve([[-2.21, 0.54, 0.61], [-2.13, 0.36, 0.65], [-1.97, 0.085, 0.59], [-1.83, 0, 0.49],
+      [-1.5, 0, 0.19], [-1.33, 0, 0.07]], 0.22, 0.073, 0, s);
+    c.tube([[-1.52, 0, 0.288], [-1.86, 0.22 * s, 0.289], [-2.1, 0.52 * s, 0.288]], (t) => 0.034 * (1 - t),
+      { ...green, sides: 5, steps: 4, light: () => 0.56 });
+    for (let i = 0; i < 5; i++) {
+      const x = 0.78 - i * 0.47, h = 0.69 - i * 0.105;
+      carve([[0, x - 0.115, x + 0.095], [0.18 * h, x - 0.09, x + 0.08], [0.55 * h, x - 0.12, x + 0.03],
+        [0.94 * h, x - 0.25, x - 0.14], [h, x - 0.25, x - 0.2]], 0.21, 0.06, s);
+      c.sheet((u, v) => [x - 0.16 * v * v + (u - 0.5) * 0.055 * (1 - v), s * h * v * 0.86, 0.275],
+        1, 4, { ...green, light: (_, v) => 0.72 - 0.63 * v });
     }
   }
-  c.at([4.32, 3.94, 0], Math.PI / 2, () => {
-    c.box([0, 0, 0], [4.6, 0.21, 0.17], { color: '#79502f' });
-    for (const k of [-1, 1]) c.beam([k * 1.75, -0.04, 0], [k * 2.5, -0.41, 0], 0.14, 0.14, { color: OAK });
-    c.part(1, () => {
-      c.box([0, 0, 0.11], [3.36, 0.1, 0.06], green);
-      for (const s of [-1, 1]) {
-        c.beam([-1.38, 0, 0.14], [-2.05, 0.48 * s, 0.14], 0.2, 0.1, bone);
-        for (let i = 0; i < 4; i++) c.beam([0.8 - i * 0.48, 0, 0.13], [0.62 - i * 0.48, s * (0.62 - i * 0.09), 0.13], 0.13, 0.1, bone);
-      }
-      c.at([1.54, 0, 0.15], [0, 0, -Math.PI / 2], () => c.box([0, 0, 0], [1.28, 1.1, 0.2], { ...bone, wedge: 0.25, bevel: 0.09 }));
-      c.blob([1.44, 0.17, 0.26], [0.21, 0.21, 0.05], { color: DARK, lump: 0, fine: 6 });
-      c.blob([1.44, 0.17, 0.31], [0.115, 0.115, 0.03], { ...green, lump: 0, fine: 6 });
-    });
+  carve([[0.91, -0.36, 0.29], [0.97, -0.55, 0.57], [1.12, -0.59, 0.65], [1.51, -0.26, 0.56],
+    [1.79, -0.12, 0.43], [2.23, -0.02, 0.13], [2.27, 0.01, 0.08]], 0.22, 0.115);
+  carve([[1.09, -0.54, -0.4], [1.28, -0.56, -0.29], [1.56, -0.47, -0.3], [2.09, -0.24, -0.14], [2.17, -0.18, -0.12]], 0.2, 0.078);
+  c.tube([[-1.59, 0, 0.243], [-1.44, 0, 0.272], [0.87, 0, 0.272], [1.05, 0, 0.243]],
+    0.052, { ...green, sides: 8, steps: 6, light: (u) => 0.95 + 0.32 * Math.cos(u * Math.PI * 2) });
+  c.part(2, () => {
+    // The shallow cut behind the cheek and the nostril are painted into the bone.
+    c.sheet((u, v) => [1.21 - 0.12 * Math.sin(v * Math.PI) + 0.049 * u * Math.sin(v * Math.PI),
+      0.43 - 0.82 * v, 0.339], 1, 8, { color: '#88582e', pattern: PLASTER, flip: true });
+    c.at([1.974, 0.145, 0.334], [Math.PI / 2, 0, 0], () => c.lathe([0, 0, 0], [[0.047, -0.014], [0.038, 0.012], [0, 0.012]], 7, iron));
   });
-  c.part(2, () => c.at([-3.235, 0, -1], Math.PI / 2, () => {
-    for (const y of [0.94, 1.2, 1.43, 2.48]) {
-      c.box([0, y, 0], [3.52, 0.058, 0.035], { color: y > 2 ? '#eee1bd' : '#413e2c' });
-      for (let i = 0; i < 4; i++) c.box([1.4 - i * 0.18, y + 0.065, 0.025], [0.04, 0.16, 0.028], bone);
+  c.at([1.51, 0.19, 0.332], [Math.PI / 2, 0, 0], () => {
+    c.lathe([0, 0, 0], [[0.24, -0.04], [0.212, 0.07], [0.17, 0.08], [0.12, 0.031], [0, 0.03]], 12, { ...iron, wobble: 0.085 });
+    c.lathe([0, 0, 0], [[0.124, 0.02], [0.105, 0.074], [0.07, 0.104], [0, 0.11]], 10, green);
+  });
+}
+
+function fishHouse(c: Clay): void {
+  c.at([4.55, 3.79, 0], Math.PI / 2, () => catchSign(c));
+  for (const side of [-1, 1]) {
+    const z = side * 3;
+    for (const x of [-3.4, 3.4]) c.beam([x, 3.56, 3.6 * side], [x, 4.93, 0], 0.21, 0.22, { color: OAK });
+    c.box([0, 3.54, z], [7.6, 0.29, 0.32], { color: FRAME });
+    for (const s of [-1, 1]) {
+      c.beam([3.4 * s, 2.71, z], [2.65 * s, 3.53, z], 0.19, 0.2, { color: FRAME });
+      c.beam([3.4 * s, 2.81, z], [3.4 * s, 4.08, side * 2.27], 0.21, 0.2, { color: FRAME });
+      c.box([3.4 * s, 3.23, z], [0.43, 0.2, 0.43], { color: '#a77946' });
+      c.box([3.4 * s, 3.14, side * 3.47], [0.11, 0.1, 0.76], { color: OAK });
     }
-    // A life ring still on its hook, high above the cupboard.
-    c.at([-0.43, 1.99, 0.072], 0, () => {
+    // Short, uneven cedar ends lap over the old verge.
+    c.part(2, () => {
+      for (let i = 0; i < 5; i++) {
+        const a = i * 0.82, b = a + 0.808;
+        const at = (t: number): P3 => [4.422, 5.19 - 0.39 * t + 0.012 * Math.sin(i * 5), side * t];
+        c.beam(at(a), at(b), 0.118, 0.255 + 0.036 * Math.cos(i * 4), { color: i % 3 ? '#916340' : '#936947', bevel: 0.024 });
+      }
+    });
+    for (const x of [-3.4, 3.4]) c.lathe([x, 3.14, side * 3.79], [[0.04, -0.042], [0.092, 0], [0.04, 0.042]], 6, { color: '#c69556' });
+    const cord = (t: number): P3 => [6.8 * (t - 0.5), 3.14 - 1.06 * t * (1 - t), side * 3.81];
+    c.tube(Array.from({ length: 7 }, (_, i) => cord(i / 6)), 0.034, { color: '#dfb572', sides: 4, steps: 12 });
+    for (let i = 1; i < 6; i++) {
+      const p = cord(i / 6);
+      c.lathe(p, [[0.07, -0.124], [0.054, 0.02], [0, 0.032]], 4, { color: '#bf8039' });
+      c.lathe(p, [[0.139, -0.258], [0.159, -0.22]], 7, { color: '#695332' });
+      c.lathe(p, [[0, -0.37], [0.115, -0.325], [0.155, -0.221], [0.104, -0.112], [0.04, -0.092]], 7,
+        { color: '#79e8bd', pattern: GLOW, light: (u, v) => 0.16 + 0.68 * v + 0.11 * Math.sin(6.28 * u) });
+    }
+  }
+  c.part(2, () => {
+    // The boards stop at the sill and lintel, leaving the full window open.
+    for (const s of [-1, 1]) {
+      const z = 3 + s * 0.155;
+      for (const [a, b, low, high, n] of [[-3.23, -1.85, 0.42, 2.98, 8], [-0.15, 3.23, 0.42, 2.98, 8],
+        [-1.85, -0.15, 0.42, 1.3, 3], [-1.85, -0.15, 2.6, 2.98, 1]]) {
+        for (let i = 0; i < n; i++) c.sheet((u, v) => [a + u * (b - a), low + (i + v * 0.95) * (high - low) / n, z + s * 0.022 * (1 - v)],
+          1, 1, { color: i % 3 ? '#506e62' : '#58776a', pattern: PLANKS, flip: s < 0 });
+      }
+      for (const x of [-1.93, -0.07]) c.box([x, 1.94, z], [0.16, 1.62, 0.14], { color: FRAME });
+    }
+    for (const y of [1.23, 2.67]) c.box([-1, y, 3], [1.86, 0.14, 0.51], { color: FRAME });
+    for (let i = 0; i < 7; i++) c.sheet((u, v) => [-3.553 - 0.024 * (1 - v), 0.42 + (i + v * 0.95) * 0.368, -2.77 + u * 3.54],
+      1, 1, { color: '#477979', pattern: PLANKS });
+    for (const z of [-2.72, 0.72]) c.box([-3.55, 1.7, z], [0.13, 2.58, 0.15], { color: FRAME });
+    for (const y of [0.49, 2.93]) c.box([0, y, 3], [6.57, 0.145, 0.39], { color: OAK });
+    c.tube([[0, 4.83, 0], [0, 2.99, 0]], 0.022, { color: DARK, sides: 4 });
+    c.lathe([0, 2.8, 0], [[0, -0.17], [0.1, -0.13], [0.126, -0.01], [0.09, 0.11]], 8, { color: '#ffb452', pattern: GLOW });
+    c.lathe([0, 2.8, 0], [[0, 0.085], [0.23, 0.09], [0.08, 0.19], [0, 0.22]], 8, { color: '#75412b', pattern: IRON });
+  });
+  c.part(2, () => c.at([-3.25, 0, -1], Math.PI / 2, () => {
+    for (let i = 0; i < 7; i++) {
+      const y = 0.42 + i * 0.368;
+      c.tile([-1.69, y, 0.036], [1.69, y, 0.036], [1.69, y + 0.362, 0.016], [-1.69, y + 0.362, 0.016], 0.032, { color: '#477979' });
+    }
+    for (const x of [-1.69, 1.69]) c.box([x, 1.7, 0.055], [0.14, 2.56, 0.12], { color: FRAME });
+    c.box([0, 2.94, 0.05], [3.64, 0.13, 0.2], { color: OAK });
+    c.box([1.01, 2.46, 0.09], [1.21, 0.16, 0.13], { color: FRAME });
+    for (let i = 0; i < 4; i++) {
+      const x = 0.58 + i * 0.28;
+      const h = 2.19 - (i % 3) * 0.095;
+      c.tube([[x, 2.48, 0.16], [x, h, 0.18]], 0.017, { color: '#e9c994', sides: 4 });
+      c.lathe([x, h, 0.18], [[0, -0.22], [0.068, -0.13], [0.062, -0.055], [0, 0.025]], 6, { color: i % 2 ? '#f5c055' : '#f16e34' });
+      c.lathe([x, h, 0.18], [[0.062, -0.15], [0.072, -0.095]], 6, { color: '#fff2ca' });
+    }
+    c.at([-0.62, 2, 0.176], 0, () => {
       for (let i = 0; i < 8; i++) c.sheet((u, v) => {
         const a = (i + u) * Math.PI / 4, b = v * Math.PI * 2;
         const r = 0.63 + 0.145 * Math.cos(b);
         return [r * Math.sin(a), r * Math.cos(a), 0.13 * Math.sin(b)];
       }, 3, 6, { color: i % 2 ? '#be4323' : '#ffecc1', pattern: CANVAS });
-      c.rope([-0.25, 0.7, 0.08], [0, 0.92, 0], 0, 0.025);
-      c.rope([0, 0.92, 0], [0.25, 0.7, 0.08], 0, 0.025);
+      c.rope([-0.25, 0.7, 0.08], [0, 0.92, -0.075], 0, 0.025);
+      c.rope([0, 0.92, -0.075], [0.25, 0.7, 0.08], 0, 0.025);
     });
   }));
 }
