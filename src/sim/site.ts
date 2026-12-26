@@ -1,9 +1,10 @@
 /** Puts blocks, furniture and scenery on the island. What stands where is decided in landmarks.ts and nooks.ts. */
 import { atan2, cos, sin } from './exact';
 import {
-  BLOCKS, DECOR, LAMPS, LOOSE, ROOFS, SHAPES, SOLIDS, SPOTS, landHeight, pavedAt,
+  BLOCKS, CANNONS, DECOR, LAMPS, LOOSE, ROOFS, SHAPES, SOLIDS, SPOTS, landHeight, pavedAt,
   type Decor, type DecorKind, type LooseKind, type Solid, type Spot, type Vec2,
 } from './island';
+import type { PrizeKind } from './prizes';
 
 export type Rng = () => number;
 
@@ -32,7 +33,7 @@ export const BODY: Partial<Record<DecorKind, [r: number, h: number, bounce?: num
   palm: [0.32, 6], tree: [0.42, 5], jungle: [0.85, 9], dead: [0.35, 5], rock: [0.85, 0.95], boulder: [2.1, 2.3], stump: [0.55, 0.55],
   shroom: [1.05, 0.95], lamp: [0.14, 3], torch: [0.12, 1.8], lighthouse: [3, 18], mast: [1.3, 17], pillar: [0.65, 3.6],
   umbrella: [0.08, 4], barrel: [0.5, 1.15], locker: [0.45, 2], bonfire: [1, 1], trampoline: [1.7, 0.75, 13], rowboat: [0.95, 0.6], sign: [0.1, 1.6],
-  grave: [0.3, 0.9], idol: [0.5, 1.3], well: [1.05, 0.9], dummy: [0.3, 1],
+  grave: [0.3, 0.9], stand: [0.33, 0.5], idol: [0.5, 1.3], well: [1.05, 0.9], dummy: [0.3, 1],
 };
 /** Middle x, z, bottom, then width, height, depth and which way it is turned. */
 type Box = [x: number, z: number, y: number, w: number, h: number, d: number, turn?: number];
@@ -242,6 +243,13 @@ export class Site {
     if (y === undefined && WILD.includes(kind) && pavedAt(p.x, p.z) > 0.4) return;
     addDecor(kind, p.x, p.z, scale, this.turn + this.oturn + turn, y === undefined ? undefined : this.y + y);
   }
+  /** The cannon: as wide as a cart on the ground, its barrel above that. */
+  cannon(x: number, z: number, turn: number): void {
+    const p = this.at(x, z);
+    const [y, all] = [landHeight(p.x, p.z), this.turn + this.oturn + turn];
+    CANNONS.push({ ...p, y, turn: all });
+    SOLIDS.push({ ...p, y0: y - 0.22, y1: y + 1.1, r: 0, hx: 0.715, hz: 1.045, sin: sin(all), cos: cos(all), bounce: 0 });
+  }
   loose(kind: LooseKind, x: number, z: number, y = 0.2): void {
     LOOSE.push({ kind, ...this.at(x, z), y: this.y + y });
   }
@@ -261,6 +269,10 @@ export class Site {
   /** See `loft` of Spot. */
   loft(kind: 'bandage' | 'coconut', x: number, z: number, y: number): void {
     (this.spot.loft ??= []).push({ kind, ...this.at(x, z), y: this.y + y });
+  }
+  /** See `prize` of Spot. */
+  prize(kind: PrizeKind, x: number, z: number, y?: number): void {
+    this.spot.prize = { kind, ...this.at(x, z), ...(y !== undefined && { y: this.y + y }), turn: this.turn + this.oturn } as Spot['prize'];
   }
   /** See `corner` of Spot. */
   corner(x: number, z: number, turn: number): void {

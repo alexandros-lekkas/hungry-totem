@@ -5,6 +5,7 @@
  * Here: what all of them share. survivorbot.ts and killerbot.ts decide, botbody.ts walks and looks.
  */
 import type { Fan } from './twists/fans';
+import { flees } from './hive';
 import { IN_BOAT, ON_GROUND, idleInput, isPart, type Game, type GameEvent, type Input, type Player } from './game';
 import { CAMP, DOCK, PLACES, SPOTS, clamp, clearLine, dist, landHeight, makeRng, type Vec2 } from './island';
 import { angleBetween } from './move';
@@ -91,7 +92,7 @@ export class Bots {
       brain.think();
       if (brain.fan && 'mind' in brain.fan) brain.fan.mind();
     }
-    const input = this.manners.add(this.game.world, p, brain.body.drive());
+    const input = flees(this.game.world, p, this.manners.add(this.game.world, p, brain.body.drive()));
     const since = this.minded.get(p.id);
     return since === undefined ? input : calm(this.game.world, p, since, input);
   }

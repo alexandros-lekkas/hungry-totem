@@ -26,6 +26,7 @@ import { Grasp } from './grasp';
 import { Girth } from './girth';
 import { GunHold } from './musket';
 import { stuff as CORD } from './things';
+import { toySide } from './toyhand';
 import { Cord } from './toil';
 import { makeBadge } from './badge';
 import type { Thing } from '../wardrobe';
@@ -135,6 +136,11 @@ const CREEP = 0.42;
 
 /** After everything solid, the sky too (sky.ts), so that it shows through him. */
 const LAST = 11;
+
+const BELT = new THREE.Euler();
+/** What was made lying down, on its end. */
+const UPRIGHT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+const ON_END = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
 
 export class Person {
   readonly root = new THREE.Group();
@@ -814,6 +820,54 @@ export class Person {
       thing.position.lerp(this.grab.at, 1 - got);
       thing.quaternion.slerpQuaternions(this.grab.turn, TMP_Q.copy(thing.quaternion), got);
     }
+  }
+
+  /** How much larger than usual a fist is: what it holds grows with it, or it would be lost in there. */
+  get bigFist(): number { return this.first ? 1 : clamp((this.girth?.fist ?? 0) / 0.075, 1, 1.45); }
+  /** The middle of the fist that holds what came out of the pocket, in the world. */
+  toyAt(p: Player, out: THREE.Vector3): THREE.Vector3 {
+    return (this.first && this.own ? out.copy(this.own.toy) : this.palm(toySide(p), out)).applyMatrix4(this.root.matrixWorld);
+  }
+
+  /** Hangs something small at the left hip, clear of the lantern. */
+  belt(thing: THREE.Object3D, scale: number, across?: number): void {
+    // Behind the hip, where neither the hand nor the forearm swings, and outside the coat. What is long goes `across` the back, leaning so much.
+    const { f, girth } = this;
+    const { middle, side = WAY.set(0.2, 0.2, 0.2) } = sizeOf(thing);
+    const bag = girth?.bag;
+    // Made lying down: it hangs on its end.
+    const lies = across === undefined && Math.max(side.x, side.z) > side.y * 1.6;
+    const [half, thick] = [((lies ? Math.max(side.x, side.z) : side.y) * scale) / 2, ((lies ? side.y : side.z) * scale) / 2];
+    let on = HIPS;
+    if (across === undefined) {
+      const turn = bag ? 2.3 : 2.78;
+      const [x, z] = [Math.sin(turn), Math.cos(turn)];
+      const y = f.waist - 0.03 - half * 0.35;
+      const far = (girth?.out(y - half, y + half, x, z) ?? 0.16) + thick + 0.02;
+      LOCAL.set(x * far, y, z * far);
+      TMP_Q.setFromEuler(BELT.set(0.08, turn, -0.08, 'YXZ'));
+    } else {
+      on = bag ? PACK : CHEST;
+      const y = f.waist + (f.neck - f.waist) * 0.4;
+      LOCAL.set(0, y, -(bag?.back ?? (girth?.out(y - 0.12, y + 0.12, 0, -1) ?? 0.14)) - Math.min(thick, 0.05));
+      TMP_Q.setFromEuler(BELT.set(0, Math.PI, across, 'YXZ'));
+    }
+    if (lies) TMP_Q.multiply(side.x > side.z ? ON_END : UPRIGHT);
+    const bone = this.bones[on];
+    thing.position.copy(LOCAL.sub(this.rest[on])).applyMatrix4(bone.matrixWorld);
+    thing.quaternion.copy(this.root.quaternion).multiply(bone.quaternion).multiply(TMP_Q);
+    thing.scale.setScalar(scale * this.size);
+    thing.position.sub(WAY.copy(middle).multiply(thing.scale).applyQuaternion(thing.quaternion));
+  }
+
+  /** Clamped between the left cheek and the shoulder, its front to the head: for what one speaks into with both hands full. */
+  cheek(thing: THREE.Object3D, scale: number): void {
+    const head = this.bones[HEAD];
+    const { side = WAY.set(0.2, 0.2, 0.1) } = sizeOf(thing);
+    const r = this.girth?.skull ?? 0.2;
+    thing.position.set(r * 0.8 + (side.z * scale) / 2, -0.1, r * 0.5).applyMatrix4(head.matrixWorld);
+    thing.quaternion.copy(this.root.quaternion).multiply(head.quaternion).multiply(TMP_Q.setFromEuler(BELT.set(-0.25, -Math.PI / 2 - 0.35, 0, 'YXZ')));
+    thing.scale.setScalar(scale * this.size);
   }
 
   /** The same body, from now on measured from somewhere else: the boat it leapt into (finale.ts). */

@@ -20,6 +20,7 @@ import { lookKey } from './render/person';
 import { Hunter } from './render/hunter';
 import { Interact } from './render/interact';
 import { Aiming } from './render/aiming';
+import { pocketOf } from './sim/gadgets';
 import { gunOf } from './sim/musket';
 import { heard } from './render/motion';
 import { Stage } from './render/stage';
@@ -40,7 +41,7 @@ import type { Tip } from './lines';
 import { lookOut } from './sim/arrive';
 import { wakesUp } from './sim/balloon';
 import { Game, MAX_PLAYERS, REVEAL_TIME, TICK, idleInput, type GameEvent, type Role } from './sim/game';
-import { BOAT, BRIDGES, DECOR, FALLS, HIDING_SPOTS, LOCKED, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland } from './sim/island';
+import { BOAT, BRIDGES, CANNONS, DECOR, FALLS, HIDING_SPOTS, LOCKED, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland } from './sim/island';
 import { Deck, card } from './deck';
 import { askedLock, begun, booming, escaping, hanging, nextIsland, nightOver, toBang, toLearn, wanted } from './nights';
 import { engine, physicsReady } from './sim/physics';
@@ -713,6 +714,12 @@ function picture(now: number): void {
     heard(e);
     if (e.type === 'sound') {
       if (e.name === 'yell') view.speak();
+      if (e.name === 'cannon') {
+        view.fired(e);
+        const d = dist(e, mine);
+        if (d < 26) view.bump(1.8 * (1 - d / 26));
+        view.creatures.scare(e.x, e.z);
+      }
       if (e.name === 'flock') view.flight.rise(e, view.camera.position, time);
       if (e.name === 'groan') view.dust.rise(e, view.camera.position, time);
       if (e.name === 'laugh') view.limber(world, me);
@@ -738,6 +745,7 @@ function picture(now: number): void {
     const aim = aiming.update(seen.signs, me, controls.yaw + eye.yaw, controls.pitch + eye.pitch, session instanceof GuestSession ? Math.min(0.4, (session.trip + session.delay) / 1000) : 0);
     hud.sure = aim.sure;
     controls.armed = !finished && !!world.players[me] && world.players[me].role !== 'killer' && !!gunOf(world, world.players[me]);
+    controls.pocketed = !finished && !!pocketOf(world, world.players[me] ?? { gadget: -1 });
     controls.slow = finished ? 1 : view.eye.slow;
     hud.pushes = controls.pushes;
     interact.lead = aim.spot;
@@ -1362,7 +1370,7 @@ if (invited.length === 5) {
 // What was pressed before all this was here (index.html). Not when the link has already taken them into the room.
 if (!lobby && !entering) document.getElementById(document.body.dataset.pressed ?? '')?.click();
 // For scripts, and for public/playlog.js to say what was going on.
-Object.assign(window, { game: () => ({ opening, ready, where: where(), ears: sound.health, doing: loading ? 'loading' : !playing ? 'menu' : finished ? 'results' : 'match', portrait, reactions, studio, idleInput, session, lobby, controls, view, stage, voice, reel, ending, places: PLACES, screens: duelScreens, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, boat: BOAT, pier: PIER, land: landHeight, isle: { ROOFS, SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
+Object.assign(window, { game: () => ({ opening, ready, where: where(), ears: sound.health, doing: loading ? 'loading' : !playing ? 'menu' : finished ? 'results' : 'match', portrait, reactions, studio, idleInput, session, lobby, controls, view, stage, voice, reel, ending, places: PLACES, screens: duelScreens, decor: DECOR, hides: HIDING_SPOTS, locks: LOCKS, cannons: () => CANNONS, boat: BOAT, pier: PIER, land: landHeight, isle: { ROOFS, SPARE, BRIDGES, FALLS, STREAMS, ROADS, SPOTS } }) });
 requestAnimationFrame(draw);
 setTimeout(() => void warmUp().finally(() => stage.settle()), 200);
 // The copy for playing offline is the whole game: it waits until the menu and its people have come, and never gets in the way of a match that loads.

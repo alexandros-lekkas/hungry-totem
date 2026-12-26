@@ -284,6 +284,7 @@ export function tallHouse(kind: string, rng: Rng, x: number, z: number, turn: nu
   s.table(-2.6, 1.9, 1.7, 1);
   s.bed(-3.7, 2.2, 0, up);
   s.decor('locker', 4.3, 3.1, 1, -Math.PI / 2, up);
+  s.prize('rod', 0.6, 2.9, up);
   // To throw down at somebody.
   s.loft('coconut', -3.9, d / 2 + 1.7, up);
   s.loft('coconut', -3.4, d / 2 + 1.9, up);
@@ -298,7 +299,7 @@ export const KINDS: Kind[] = [
       const s = new Site('Lighthouse', p.x, p.z, out);
       // The keeper's cottage behind it, and a yard with a wall you can hop over.
       const c = s.at(-5.8, -8.2);
-      hut('Lighthouse', rng, c.x, c.z, out + 0.4, s.y, 1);
+      hut('Lighthouse', rng, c.x, c.z, out + 0.4, s.y, 1).prize('flare', 0, -1.6, 0.15);
       lowWall(s, [[-9, 1], [-7.5, 6.5], [-2.2, 9], GAP, [1.4, 9.2], [6.8, 7], [9.4, 2], GAP, [9.6, -1.6], [8.4, -6.5]]);
       for (const [x, z] of [[4.6, -5], [5.4, -4.2], [4.2, 4.4]]) s.loose(rng() < 0.5 ? 'keg' : 'crate', x, z, 0.5);
       s.decor('rowboat', -5.6, 3.4, 1, 2.2);
@@ -373,7 +374,8 @@ export const KINDS: Kind[] = [
       // Behind the scenes.
       s.decor('tent', 13.4, 3.7, 1, 1);
       s.decor('tent', -14, -6, 1, 4);
-      s.decor('cart', -13.6, 3.4, 1.1, 0.5);
+      s.cannon(-13.6, 3.4, 0.5);
+      s.prize('cannon', -15.4, 3.4, 0.15);
       s.decor('cart', 12.6, -7.4, 1.1, 2.2);
       s.decor('lamp', 1.8, 13.6, 1, 3.4);
       s.decor('lamp', -1.8, -13.6, 1, 0.3);
@@ -485,6 +487,7 @@ export const KINDS: Kind[] = [
       s.rug(7, 2.8, 2.6, 1.8, '#4b6480', 0, up);
       for (const [x, z] of [[9.8, 4.6], [7.4, -4.6], [2.6, 5.2]]) s.loose('crate', x, z, 0.8);
       s.loose('ball', 7, 3, 5);
+      s.prize('suit', 7, 2.6, up);
       // Weak ones, and the glow of the stove.
       s.lamp(0, 3.1, 1.8, 8, 6.5);
       s.lamp(-6.35, 2.5, -4.9, 4, 4.2);
@@ -501,7 +504,7 @@ export const KINDS: Kind[] = [
       const s = new Site('Radio Tower', p.x, p.z, front);
       s.decor('mast', 0, 0);
       const c = s.at(6.8, -5.6);
-      hut('Radio Tower', rng, c.x, c.z, s.turn - 0.7, s.y, 5);
+      hut('Radio Tower', rng, c.x, c.z, s.turn - 0.7, s.y, 5).prize('walkie', 0, -1.2, 0.15);
       // The generator, still warm, and a fence with holes in it.
       s.block(-5.2, 0, -3.4, 2.4, 1.35, 1.4, STEEL);
       s.block(-5.2, 0, -1.2, 1.2, 0.8, 1.1, RED);
@@ -544,6 +547,7 @@ export const KINDS: Kind[] = [
       s.block(0, 0.4, 0, 4.2, 0.4, 4.2, STONE);
       s.block(0, 0.8, 0, 2.2, 0.9, 1.4, '#b8c1cc');
       s.decor('bones', 0.3, 0, 0.9, 0.4, 1.7);
+      s.prize('coin', 0, 1.4, 0.8);
       s.wall(-6.6, 2, 7, 2.7, STONE, true, [windowAt(-1.2, 1.6, 0.95, 2.2)], -0.2, 0.8);
       s.wall(-3.4, -7, 6, 2.3, STONE, false, [windowAt(0.8, 1.6, 0.95, 3)], -0.2, 0.8);
       s.block(6.2, -0.3, 5.6, 4.4, 1.4, 0.8, STONE, { turn: 0.5 });
@@ -572,6 +576,7 @@ export const KINDS: Kind[] = [
       s.decor('umbrella', -5.6, 5.4);
       s.decor('lounger', -4.4, 6.4, 1, 0.6);
       s.decor('barrel', -7.6, 1.4);
+      s.prize('hive', 0.6, 0.6);
       // What stood here before: walls to jump and to look through.
       s.wall(7.4, -4.6, 5.4, 2.3, STONE, true, [windowAt(0.3, 1.7, 0.95, 3)], -0.2, 0.7);
       lowWall(s, [[-8.4, -2.6], [-7.2, -6.6], [-3.2, -8.8]]);
@@ -663,6 +668,7 @@ export const KINDS: Kind[] = [
       s.solid(-1.25, 0.15, -3.25, 0.9, 2.3, 0.1);
       s.decor('locker', -8.95, -1.2, 1, Math.PI / 2, 0.15);
             s.fallenChair(-4.4, -1.8, 0.7);
+      s.prize('drink', 1.5, 1.2, up);
       // Reception: a counter to stand behind, the files, and a row of chairs for those who waited.
       s.dressed(() => s.block(-7.4, 0.15, 3.1, 3.2, 1.05, 0.75, '#9fb3ae'));
       s.cupboard(-7.4, 0.78, 0, 0.15, 2.6, 1.7, STEEL);
@@ -713,6 +719,7 @@ export const KINDS: Kind[] = [
       s.cupboard(-2.7, -1.6, Math.PI / 2, 0.4);
       s.decor('bones', 1.2, -0.6, 1, 0.2, 0.4);
       s.lamp(0, 2.8, 0);
+      s.prize('hive', 1.8, -1.9, 0.4);
       s.decor('rowboat', -7.6, -5.4, 1, 0.7);
       s.decor('fallen', 9.4, -7, 0.9, 0.6);
       s.decor('barrel', -2.4, 2.1, 1, 0, 0.4);
@@ -746,6 +753,7 @@ export const KINDS: Kind[] = [
         s.decor('lounger', x + 1.2, 6.8, 1, 0.1);
         if (i !== 1) s.decor('lounger', x - 1.2, 6.8, 1, -0.1);
       }
+      s.prize('umbrella', 2.9, -0.6, 0.15);
       // Changing cabins.
       for (const [i, x] of [-8.6, -7.2, -5.8].entries()) {
         if (i === 1) s.decor('locker', x, -6.4);
@@ -786,6 +794,7 @@ export const KINDS: Kind[] = [
       s.decor('bones', -1.2, 6.8, 1, 0, 0.3);
       s.decor('bones', 0.2, 6.4, 0.8, 1.4, 0.3);
       s.decor('suitcase', 1.4, 6.8, 1, 0.3, 0.3);
+      s.prize('monkey', 0.4, 6.9, 0.3);
       // Smaller ones stand around it and watch.
       ring(6, 11.4, 0.2, (x, z, a, i) => {
         s.block(x, -0.4, z, 1.5, 0.9, 1.5, STONE, { turn: -a });
@@ -813,6 +822,7 @@ export const KINDS: Kind[] = [
       s.solid(0, -1, 8.2, 0.4, 3.6, 0.8);
       s.solid(0.6, -1, -0.9, 0.5, 3.4, 0.5);
       s.solid(-2.9, -1, -5.3, 0.9, 3, 1);
+      s.prize('flare', 0, 3.9);
       s.decor('rowboat', 6.4, 5, 1, 0.8);
       s.decor('suitcase', 3.2, 2.2, 1, 0.8);
       s.decor('suitcase', 4.4, 3.4, 0.85, 2.4);
@@ -840,6 +850,7 @@ export const KINDS: Kind[] = [
       s.solid(0, 3.9, -11.6, 3, 0.28, 3);
       s.solid(0, 4.18, -13, 3, 0.55, 0.16);
       s.solid(-1.4, 4.18, -11.6, 0.16, 0.55, 3);
+      s.prize('crackers', -0.85, -12.45, 4.18);
       s.in(9.35, -11.6, Math.PI, () => s.stairs(0, 0, 13, 0.32, 0.62, 1.5, WOOD));
       lowWall(s, [[-12.8, 6], [-10.4, 9.8], [-6.4, 12.4]], 1, WOOD);
       lowWall(s, [[6.4, 12.4], [9.8, 10]], 1, WOOD);
@@ -890,6 +901,7 @@ export const KINDS: Kind[] = [
       s.block(-0.4, 0.15, -5.72, 2.6, 0.75, 0.6, dark);
       s.room(0, 1.8, w - 0.9, 8.3, h, 0.34);
       s.room(0, -4.2, w - 0.9, 3.7, h, 0.7);
+      s.prize('monkey', 2.4, -4.6, 0.15);
       s.block(0, 0.15, 0, 2.6, 0.4, 2.6, dark);
       s.block(0, 0.55, 0, 1.5, 0.45, 1.5, STONE);
       s.decor('idol', 0, 0, 1.1, 0, 1);

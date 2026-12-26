@@ -1500,7 +1500,7 @@ export class Eye {
     this.tumble(p, pose.yaw, fresh, dt);
     this.faceOf(world, p, pose.pitch, dt);
     const low = thrown || p.pose === Pose.dive || p.pose === Pose.slide || p.status === 'down';
-    const high = low ? (thrown ? (big ? 0.6 : 0.42) : 0.5) : p.pose === Pose.low ? 0.72 : p.guise === SUNK ? 0.5 - p.y : p.pose === Pose.swim ? 1.36 : big ? 2.3 - 2.05 * sunk(p.under ?? 0) : 1.5;
+    const high = low ? (thrown ? (big ? 0.6 : 0.42) : 0.5) : p.pose === Pose.low ? 0.72 : p.guise === SUNK ? 0.5 - p.y : p.pose === Pose.swim ? 1.36 : p.pose === Pose.barrel ? 1.8 : big ? 2.3 - 2.05 * sunk(p.under ?? 0) : 1.5;
     this.high = fresh ? high : this.high + (high - this.high) * ease(thrown ? 7 : this.rises ? 5 : 12, dt);
     // Stairs lift you in steps, and your eyes glide after. A slope takes them along at once.
     const rose = p.y - this.lastY;

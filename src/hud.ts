@@ -19,6 +19,7 @@ import { FACE_SLIPS, FACE_TIME, FACE_WAIT, SUNK, UNSEEN, WATCHED, masked, twinOf
 import { unarmed } from './sim/prowl';
 import { canRow, capFor, capsFor, firstTime, met, titleOf, whoIs, type Who } from './who';
 import { Lines, type Tip } from './lines';
+import { Found, WORDS } from './found';
 import { Taken } from './taken';
 import { cardFor, helpsGhost, isOpening, type Ending, saysTonight } from './story';
 import { BOAT, PIER, PLACES, clamp, clearLine, dist, landHeight, wayOut, type Place, type Vec2 } from './sim/island';
@@ -34,6 +35,8 @@ import { safe } from './safe';
 import { AIMS, RUNS, Pose, angleBetween, reach, tooHigh } from './sim/move';
 import { REVIVE, hunted, inFront, mainOffer, ownOffer, type Offer } from './sim/offer';
 import { RAM, gunOf } from './sim/musket';
+import { isGadget, pocketOf } from './sim/gadgets';
+import { farEnd } from './sim/walkie';
 import { HOLDS, perchOf, wear } from './sim/trees';
 import { omens } from './omen';
 import { tonightStrip } from './tonight';
@@ -49,7 +52,7 @@ const LAYOUT = `
   <div id="chart"><canvas class="shade"></canvas><canvas id="map"></canvas><div id="redmoon" hidden>${icon('moon')}</div></div>
   <div id="top"><div id="state" role="status"></div><div id="news" role="status"></div><div id="tip" role="status" hidden></div></div>
   <div id="foot"><div id="prompt"></div><div id="hint"></div></div>
-  <div id="status"><div id="trick"></div><div id="hearts"></div><div id="bag"></div><div id="breath"><div id="slow"></div><div id="stamina"><i></i></div></div></div>
+  <div id="status"><div id="trick"></div><div id="hearts"></div><div id="bag"></div><div id="pocket"></div><div id="breath"><div id="slow"></div><div id="stamina"><i></i></div></div></div>
   <div id="omens"></div><div id="as" role="status"></div><ul class="can" id="mine"></ul>
   <canvas class="shade" hidden></canvas><canvas id="atlas" hidden></canvas>`;
 
@@ -73,7 +76,15 @@ const [HOUSE_NEAR, HOUSE_FAR] = [7, 30];
 /** Seconds the keys of somebody new stay in the picture once they can move. For the killer, until he is let go. */
 const TELL = 8;
 /** What calls from there. Whom he only senses has no sign: a heart beats there (sense.ts). */
-const CALLS: Record<Exclude<PingWhy, 'reveal' | 'cough'>, string> = { boat: 'boat', yell: 'totem', boo: 'ghost', shot: 'musket', air: 'balloon', radio: 'radio', flare: 'flame', blast: 'spark', horn: 'horn' };
+/** How long a mark stays, in seconds, if not six. */
+const STAYS: Partial<Record<PingWhy, number>> = {
+  // One line a kind for the pocket.
+  redstar: 20,
+};
+const CALLS: Record<Exclude<PingWhy, 'reveal' | 'cough'>, string> = {
+  // The same: its picture.
+  redstar: 'flare',
+  boat: 'boat', yell: 'totem', boo: 'ghost', shot: 'musket', air: 'balloon', radio: 'radio', flare: 'flame', blast: 'spark', horn: 'horn' };
 /** Things a new player learns by doing. Each hint goes away for good once it is done. */
 /** For so many seconds a sign shows where a part fell. */
 const SHOWN = 7;
@@ -196,6 +207,7 @@ export class Hud {
   private wasRed = false;
   private killer = 'fisherman';
   private name = '';
+  private found = new Found();
   /** News not shown yet, how many noises there were, and when I last fell or got up. */
   private heard = '';
   private rung = 0;
@@ -308,7 +320,7 @@ export class Hud {
     } else if (e.type === 'ping') {
       // The same noise from the same place is one mark that lasts longer.
       this.pings = this.pings.filter((q) => q.why !== e.why || (e.why !== 'boat' && dist(q, e) > 15));
-      this.pings.push({ n: ++this.rung, x: e.x, z: e.z, why: e.why, until: time + 6 });
+      this.pings.push({ n: ++this.rung, x: e.x, z: e.z, why: e.why, until: time + (STAYS[e.why] ?? 6) });
     }
     return false;
   }
@@ -462,6 +474,7 @@ export class Hud {
     this.danger(world, p, dt);
     this.parts.update(world, p, time);
     this.taken.update(world, p);
+    this.prizes(world, p, time);
     this.goals(world, p, time);
     this.crew(world, p, time);
     this.body(world, p, time, dt);
@@ -479,7 +492,18 @@ export class Hud {
     hide($('atlas'), !big);
     hide($('atlas').previousElementSibling as HTMLElement, !big);
     hud.classList.toggle('mapped', big);
-    if (this.island && !painting && this.frame % 2) drawMap($(big ? 'atlas' : 'map'), this.island, world, p, time, big, this.pings, this.told, this.calm.matches, [...this.parts.fell.keys()], this.taken.secret);
+    if (this.island && !painting && this.frame % 2) drawMap($(big ? 'atlas' : 'map'), this.island, world, p, time, big, this.pings, this.told, this.calm.matches, [...this.parts.fell.keys()], this.taken.secret, this.found.signs());
+  }
+
+  /** What a place has that no other has: said the first time you ever see one, and never while there is something else to read or to run from. */
+  private prizes(world: World, p: Player, time: number): void {
+    const kind = this.found.update(world, p);
+    if (!kind || world.phase !== 'play' || world.lesson || p.status !== 'up' || this.near > 0.02 || !$('tip').hidden || this.newsUntil > time) return;
+    // Where the line would not be seen, it is not used up either.
+    if (['opening', 'chased', 'engaged', 'mapped'].some((c) => $('hud').classList.contains(c))) return;
+    this.found.told(kind);
+    this.say({ type: 'tip', to: p.id, text: WORDS[kind], about: 'hunter' }, time);
+    $('tip').querySelector('i')!.innerHTML = icon(kind);
   }
 
   /** Only what moves with the picture: the signs over places and people. */
@@ -583,6 +607,22 @@ export class Hud {
     this.friends = now;
   }
 
+  /** The one thing in the pocket, and its key until you know it. */
+  private pocket(world: World, p: Player): void {
+    const item = p.status === 'up' ? pocketOf(world, p) : undefined;
+    // It has left the pocket and runs, or it is switched on: so that is what the key is for.
+    // Whoever has the other walkie-talkie.
+    const friend = item?.kind === 'walkie' ? world.players[farEnd(world, p.id)?.who ?? -1] : undefined;
+    const was = world.items[this.kept];
+    if (was && isGadget(was) && ((p.using > 0 && !this.used) || (p.gadget !== this.kept && was.stuck > 0))) did(`pocket ${was.kind}`);
+    this.kept = p.gadget;
+    this.used = p.using > 0;
+    this.set('pocket', item ? icon(item.kind) + (this.touch || knows(`pocket ${item.kind}`) ? '' : capFor('KeyR')) + (friend ? `<b>${icon(face(friend.look))}</b>` : '') : '');
+    $('pocket').classList.toggle('on', p.using > 0);
+  }
+  private kept = -1;
+  private used = false;
+
   private body(world: World, p: Player, time: number, dt: number): void {
     const alive = p.status === 'up';
     // Full and well: nothing to say.
@@ -604,6 +644,7 @@ export class Hud {
     $('bag').classList.toggle('saves', saves);
     if (this.set('bag', alive ? icon('coconut').repeat(clamp(p.food, 0, 9)) + key + (gun ? (gun.loaded ? icon('ball') : icon('no ball').replace('</svg>', `${filled}</svg>`)) : '') + pic('powder').repeat(clamp(p.powder, 0, 9)) : '')) this.bagUntil = time + 6;
     $('bag').classList.toggle('rest', !saves && p.hp === 3 && (time > this.bagUntil || (p.carry >= 0 && !gun)));
+    this.pocket(world, p);
     // Breath: spent by running, and by staying in a cupboard for too long.
     if (p.hiding < 0) this.hidFrom = time;
     // Up a tree it is the bough that gives out.
@@ -909,6 +950,8 @@ export class Hud {
           const friends = world.players.filter((q) => q !== p && q.role !== 'killer' && q.status === 'up' && q.hiding < 0 && reach(p, q) > REACH).sort((a, b) => dist(a, p) - dist(b, p));
           for (const q of friends.slice(0, prey ? 0 : 1)) list.push({ id: `friend${q.id}`, x: q.x, y: q.y + 2.2, z: q.z, kind: 'friend', html: icon(face(q.look)) });
         }
+        // A friend's flare says: come here. Under it there is nothing left to say.
+        for (const q of this.pings) if (q.why === 'redstar' && dist(q, p) > 14) list.push({ id: `star${q.n}`, x: q.x, y: landHeight(q.x, q.z) + 3, z: q.z, kind: 'noise', html: icon('flare') });
         // The totem has spat him out: there he is now.
         const k = world.players.find((q) => q.role === 'killer');
         const t = world.items.find((i) => i.kind === 'totem');

@@ -2,6 +2,8 @@
  * The signs on the paper map, drawn by one hand for that map only: a 24 by 24 grid, few shapes, flat tones of the island.
  * Landmarks are quiet. What matters now (the boat, parts, a fallen friend) is in strong colour.
  */
+import { hasIcon, icon } from './hud-icons';
+
 const INK = '#38261d';
 const PAPER = '#f2e4c1';
 const [RUST, OCHRE, STONE] = ['#ad5a43', '#cf9c55', '#bdad8f'];
@@ -65,8 +67,12 @@ const goals: Signs = {
 
 const signs: Signs = { ...places, ...goals };
 
+/** What lies in a place has the picture it has in your pocket (hud-icons.ts). */
+const prize = (name: string): string | undefined => (name.startsWith('prize ') && hasIcon(name.slice(6))
+  ? coin(LAMP, `<g transform="translate(-1.2 -1.2) scale(.55)">${icon(name.slice(6)).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>`) : undefined);
+
 /** The sign as markup, for the totem's bubble. */
-export const mapSign = (name: string) => wrap(signs[name] ?? signs.place);
+export const mapSign = (name: string) => wrap(signs[name] ?? prize(name) ?? signs.place);
 
 /** Drawn once for each size, then only copied. */
 const ready = new Map<string, HTMLCanvasElement>();

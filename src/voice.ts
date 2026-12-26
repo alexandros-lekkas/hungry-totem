@@ -19,6 +19,7 @@ import { ears, Seat, type Ears } from './audio/ears';
 import { asSeen } from './sim/gimmick';
 import { act } from './acts';
 import { LOCKS, clearLine, landHeight } from './sim/island';
+import { outlet, type End } from './sim/walkie';
 import { DIVIDE, inHouse, toHouse } from './sim/vaulthouse';
 import { PLAIN as WEAK } from './render/quality';
 import { personOf } from './wardrobe';
@@ -41,16 +42,17 @@ const RATE = 24000;
 
 /** Told to everyone in the room, so nobody sends to a person who is not listening. */
 export interface Says { on: boolean; muted: boolean; /** Friends may keep my voice for their clips. Only `true` is a yes. */ clips?: boolean }
-type Body = Pick<Player, 'x' | 'y' | 'z' | 'status'>;
-type Place = Pick<World, 'phase'> & { lesson?: unknown } & { players: readonly Body[] };
+type Body = Pick<Player, 'x' | 'y' | 'z' | 'status'> & Partial<Pick<Player, 'gadget' | 'using'>>;
+type Place = Pick<World, 'phase'> & { lesson?: unknown } & { players: readonly Body[]; items?: World['items'] };
 
 /** Loudness from 0 to 1. It falls gently at first and arrives at nothing without a step. */
 export function loudness(distance: number): number {
   const t = Math.min(1, Math.max(0, (distance - NEAR) / (FAR - NEAR)));
   return (1 - t) ** 1.8;
 }
+type Vec3 = Pick<Player, 'x' | 'y' | 'z'>;
 /** Height counts for more, as with every other sound. */
-const apart = (a: Body, b: Body) => Math.hypot(a.x - b.x, a.z - b.z, (a.y - b.y) * 1.5);
+const apart = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z, (a.y - b.y) * 1.5);
 /** The lesson, and the picture that says who you are: nobody has gone anywhere yet. */
 const early = (w: Place) => w.phase === 'reveal' || !!w.lesson;
 const gone = (p: Body) => p.status === 'ghost' || p.status === 'escaped';
@@ -82,11 +84,26 @@ export function sinking(to: { gain: number; pan: number; ahead: number; tune: nu
 /** How loud a voice is that comes from nowhere. */
 const PLAIN = 0.9;
 
+/** How far a voice out of a walkie-talkie carries from where that is: anybody near hears it as well. */
+export const LEAK = 12;
+/**
+ * How loud a voice comes out of the other walkie-talkie, and where that is: full for whoever holds it, less for whoever stands
+ * near. It only asks who carries what. Who anybody is plays no part.
+ */
+export function radioed(listener: number, speaker: number, world: Place | undefined): { gain: number; at?: End } {
+  if (listener === speaker || hears(listener, speaker, world) !== 'placed') return { gain: 0 };
+  const at = outlet(world, speaker);
+  if (!at) return { gain: 0 };
+  return { gain: at.who === listener ? 1 : 0.8 * Math.max(0, 1 - apart(world!.players[listener], at) / LEAK) ** 1.3, at };
+}
+
 /** Is it worth sending my voice there? `already` keeps it from switching back and forth on the edge. `wide`: the match has just begun, and voices still carry. */
 export function shouldSend(listener: number, speaker: number, world: Place | undefined, already = false, wide = false): boolean {
   const how = hears(listener, speaker, world);
   if (how === 'placed' && wide) return true;
   if (how !== 'placed') return how === 'plain';
+  const out = outlet(world, speaker);
+  if (out && (out.who === listener || apart(world!.players[listener], out) < LEAK + (already ? 4 : 2))) return true;
   return apart(world!.players[listener], world!.players[speaker]) < (already ? STOP : START);
 }
 
@@ -169,6 +186,8 @@ interface Heard {
   on: boolean;
   /** When it was last to be heard. */
   heardAt: number;
+  /** The same voice out of a walkie-talkie: thin and hard, from wherever that is. Made when it is first needed. */
+  radio?: { all: AudioNode[]; gain: GainNode; pan: StereoPannerNode; told: number };
   /** Where it goes to be kept, while it may be. */
   ear?: AudioWorkletNode;
 }
@@ -434,7 +453,16 @@ export class Voice {
   private pressing = false;
   private closing = 0;
   /** Nothing leaves this browser: muted, or the key to talk is not down. */
-  private get shut(): boolean { return settings.push ? !this.pressing : this.muted; }
+  private get shut(): boolean { return settings.push ? !this.pressing && !this.onAir : this.muted; }
+  /** The key of the walkie-talkie is a key to talk as well. */
+  private onAir = false;
+  private aired(): void {
+    const { session } = this.parts.around();
+    const on = !!session && !!outlet(session.world, session.me);
+    if (on === this.onAir) return;
+    this.onAir = on;
+    if (settings.push) this.open();
+  }
   private key(e: KeyboardEvent | MouseEvent, down: boolean): void {
     if (meant(e) !== 'KeyT') {
       // M is the map. In the film there is none, and it mutes. It never opens anything.
@@ -770,7 +798,27 @@ export class Voice {
     f.heard = undefined;
     for (const n of [h.source, h.tap, h.tune, h.gain]) n.disconnect();
     h.seat.end();
+    for (const n of h.radio?.all ?? []) n.disconnect();
     h.audio.srcObject = null;
+  }
+
+  /** No bass, no top, and driven too hard. */
+  private radio(h: Heard, gain: number, at: End | undefined, world: World | undefined, me: number): void {
+    if (gain <= 0 && !h.radio?.told) return;
+    const ctx = this.ctx!;
+    if (!h.radio) {
+      const low = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 480, Q: 0.9 });
+      const top = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 2700, Q: 1.1 });
+      const hard = new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 6) * 0.42) });
+      const loud = new GainNode(ctx, { gain: 0 });
+      const pan = new StereoPannerNode(ctx);
+      h.source.connect(low).connect(top).connect(hard).connect(loud).connect(pan).connect(this.out!);
+      h.radio = { all: [low, top, hard, loud, pan], gain: loud, pan, told: 0 };
+    }
+    const { radio } = h;
+    const side = at && at.who !== me ? placed(world!.players[me], { ...at, status: 'up' }).pan : 0.12;
+    if (at) radio.pan.pan.setTargetAtTime(side, ctx.currentTime, 0.05);
+    if (Math.abs(gain - radio.told) > 0.004 || (gain <= 0 && radio.told > 0)) radio.gain.gain.setTargetAtTime((radio.told = Math.max(0, gain)), ctx.currentTime, 0.03);
   }
 
   private place(f: Friend, h: Heard, world: World | undefined, me: number, now: number): void {
@@ -786,7 +834,10 @@ export class Voice {
       } else if (d <= 2) h.wall *= 0.9;
       ({ gain, pan, ahead, tune } = sinking(placed(ear, from, h.wall), this.distance(now)));
     }
-    h.loud = gain;
+    const air = how === 'placed' ? radioed(me, this.seatOf(f), world) : { gain: 0 };
+    // Next to each other the voice itself is louder.
+    this.radio(h, air.gain * (1 - 0.8 * gain) * f.mouth.leveller.gain, air.at, world, me);
+    h.loud = Math.max(gain, air.gain);
     // Somebody out of earshot goes through nothing at all, once the last of them has faded.
     if (gain > 0) h.heardAt = now;
     const on = gain > 0 || now - h.heardAt < 600;
@@ -941,6 +992,7 @@ export class Voice {
       else if (lobby!.who.length > 1 && lobby!.who.every((w) => w.seat < 0)) this.gathered = now;
     }
     this.watchStart(session?.world, !!loading, now);
+    this.aired();
     this.send();
     const { talkers, levels = [] } = this.parts;
     talkers.clear();

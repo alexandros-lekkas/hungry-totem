@@ -9,6 +9,7 @@ import type { Twist, TwistName } from '../sim/twists';
 import { TRICKS } from '../sim/twists/chaos';
 import type { BeastMode } from '../sim/twists/beast';
 import type { Horn } from '../sim/cargo';
+import type { Cannon } from '../sim/cannon';
 import type { Sky } from '../sim/observatory';
 import { NOTES, type Vault } from '../sim/vaults';
 import { lockOf } from '../sim/island';
@@ -47,7 +48,7 @@ export const isDuel = has<Duel>({ round: below(2), hunter: below(2), runs: list(
 
 /** `items` and `props`: how many there are. */
 export function honestNight(world: Record<string, any>, players: number, items: number, props: number): boolean {
-  const { out, nests, vaults, sky, horn, twist, lesson, kegs, nooses, duel } = world;
+  const { out, nests, vaults, sky, horn, cannon, twist, lesson, kegs, nooses, duel } = world;
   const item = below(items);
   const three = list(num, DRUMS.length);
   const none = list(num, 0, 0);
@@ -67,6 +68,7 @@ export function honestNight(world: Record<string, any>, players: number, items: 
     })))(vaults)
     && maybe(has<Sky>({ lit: num, dead: num }))(sky)
     && maybe(has<Horn>({ at: num, dead: num }))(horn)
+    && maybe(has<Cannon>({ who: (v) => v === -1 || below(players)(v), at: num, dead: num }))(cannon)
     && maybe(list(has<Keg>({ prop: below(props), lit: num, end: num, gone: num })))(kegs)
     && maybe(list(has<Noose>({ x: place, y: place, z: place, turn: num, off: num, who: num })))(nooses)
     && maybe((d) => players === 2 && isDuel(d))(duel)

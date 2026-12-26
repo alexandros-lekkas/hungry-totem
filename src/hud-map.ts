@@ -256,6 +256,7 @@ function mug(c: CanvasRenderingContext2D, look: number, x: number, y: number, r:
 export function drawMap(
   canvas: HTMLElement, island: HTMLCanvasElement, world: World, me: Player, time: number, big: boolean,
   pings: { x: number; z: number; why: string; until?: number }[], told: Place | undefined, calm: boolean, fell: readonly number[] = [], covert: ReadonlySet<number> = NOBODY,
+  prizes: readonly { place: string; kind: string; gone: boolean; maybe: boolean }[] = [],
 ): void {
   const el = canvas as HTMLCanvasElement;
   const px = Math.min(devicePixelRatio, 2);
@@ -355,6 +356,15 @@ export function drawMap(
     }
     c.setTransform(px, 0, 0, px, 0, 0);
   } else paper(c);
+
+  // What a place alone has, once somebody has found it: on the corner of its sign, paler when only known from other nights, palest when it is gone.
+  if (big) for (const { place, kind, gone, maybe } of prizes) {
+    const b = spots.get(place);
+    if (!b) continue;
+    c.globalAlpha = gone ? 0.3 : maybe ? 0.6 : 1;
+    stamp(c, `prize ${kind}`, b.x + art * 0.5, b.y - art * 0.34, Math.round(art * 0.78));
+    c.globalAlpha = 1;
+  }
 
   // Me first: nothing may cover the arrow. Then by how much it matters right now.
   const mine = at(me, 10);

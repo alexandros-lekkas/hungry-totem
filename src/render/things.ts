@@ -2,6 +2,8 @@
  * Loose things: the totem, the lantern, what you carry, and what lies about. Their shapes are formulas in tools/things/,
  * baked into src/things by `node tools/things.mjs`. This file loads them, gives them their light and moves the totem's face.
  */
+import type { GadgetKind } from '../sim/gadgets';
+import { onBelt } from './belt';
 import * as THREE from 'three';
 import { LOCK, type ItemKind } from '../sim/game';
 import { makeCake } from './twists/cake';
@@ -148,7 +150,7 @@ const lamplit = matter(plainOwn('#ffae52', 1.15, 0.1));
 /** The old one at its landmark. */
 export const ancient = matter(plainOwn('#d99a52', 0.45, 0.3));
 
-const solid = (name: string, material = stuff): THREE.Mesh => {
+export const solid = (name: string, material = stuff): THREE.Mesh => {
   const mesh = new THREE.Mesh(thing(name), material);
   thrifty(mesh);
   mesh.castShadow = mesh.receiveShadow = true;
@@ -174,11 +176,13 @@ let small: THREE.BufferGeometry | undefined;
 export const idol = () => (small ??= thing('idol').clone());
 export const makeProp = (kind: LooseKind): THREE.BufferGeometry => thing(kind);
 
-const FILE: Record<Exclude<ItemKind, 'totem' | 'cake'>, string> = { 'fuel can': 'fuel', battery: 'battery', propeller: 'propeller', coconut: 'coconut', fish: 'fish', bandage: 'bandage', snare: 'snare', musket: 'musket', powder: 'powder' };
+const FILE: Record<Exclude<ItemKind, 'totem' | 'cake' | GadgetKind>, string> = { 'fuel can': 'fuel', battery: 'battery', propeller: 'propeller', coconut: 'coconut', fish: 'fish', bandage: 'bandage', snare: 'snare', musket: 'musket', powder: 'powder' };
 export const makeItem = (kind: ItemKind): THREE.Object3D => {
   if (kind === 'totem') return makeTotem().root;
   if (kind === 'cake') return makeCake();
-  const mesh = solid(FILE[kind]);
+  const toy = onBelt(kind);
+  if (toy) return toy.make();
+  const mesh = solid(FILE[kind as keyof typeof FILE]);
   if (kind === 'fuel can' || kind === 'propeller') {
     const holds = kind === 'propeller' ? solid('wedge') : new THREE.Group();
     if (kind === 'fuel can') holds.add(...HOLDS.map((g) => {

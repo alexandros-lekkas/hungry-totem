@@ -17,7 +17,7 @@ const lying = (g: Game, kind: ItemKind) => g.world.items.filter((i) => i.kind ==
 describe('the bounty of the night of everything', () => {
   it.each([[1, 2], [2, 5], [3, 8], [4, 5]])('lies at every place, on island %i with %i', (map, n) => {
     const plain = game(map, n);
-    const before = plain.world.items.filter((i) => i.holder === ON_GROUND).length;
+    const before = plain.world.items.filter((i) => i.holder === ON_GROUND && ['coconut', 'fish', 'bandage', 'musket', 'powder'].includes(i.kind)).length;
     plain.physics.free();
     const g = game(map, n, 'chaos');
     const places = PLACES.filter((p) => p !== DOCK && p !== CAMP);

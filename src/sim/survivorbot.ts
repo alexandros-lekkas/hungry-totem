@@ -1,7 +1,10 @@
 /** How computer survivors, and the traitor among them, spend a night on the island. */
+import { spared } from './prizes';
+import { isGadget, pocketOf } from './gadgets';
+import { useOf } from './uses';
 import { ABOARD, BITE, BOAT_REACH, CAST_OFF, IN_BOAT, ON_GROUND, isFood, isPart, nearestSpot, needed, sailTime, type GameEvent, type Item, type Player } from './game';
 import { BOAT, DECOR, HELM, HIDING_SPOTS, LOCKS, PIER_SIZE, PLACES, SPOTS, clamp, clearLine, dist, pierPoint, shoreRadius, storey, type Vec2 } from './island';
-import { angleBetween, reach, RUNS, runs } from './move';
+import { Pose, angleBetween, reach, RUNS, runs } from './move';
 import { HIMSELF, SUNK, UNSEEN, WATCHED } from './gimmick';
 import { lying, mealFor } from './meal';
 import { clearWalk, open } from './path';
@@ -17,6 +20,8 @@ import { Flyer } from './balloonbot';
 import { Sapper } from './powderbot';
 import { Tracker } from './trackerbot';
 import { MOVED } from './bored';
+import { cannonFor, lit } from './cannon';
+import { theGun } from './shot';
 import { nooseAhead } from './noose';
 import { Deal, OFFER_TIME, isAsked, listener } from './weight';
 
@@ -174,6 +179,8 @@ export class SurvivorBrain implements Brain {
     return this.body.orders;
   }
 
+  /** Whose flare it saw, until it finds the time to go. */
+  private called?: { who: number; until: number };
   hear(e: GameEvent): void {
     if (e.type === 'tip' && e.to === this.p.id) {
       // The totem names a place. It lies more when it is hungry, and people learn to doubt it.
@@ -181,6 +188,10 @@ export class SurvivorBrain implements Brain {
       const all = e.text.toLowerCase().includes(this.bots.game.helped?.kind ?? '-');
       const place = (all && e.place === 'locked house' ? LOCKS[0] : undefined) ?? PLACES.find((q) => q.name === e.place || e.text.includes(q.name));
       if (place && this.bots.chance(0.8)) this.tipped = { place, until: this.now + (all ? 120 : 90), all };
+    } else if (e.type === 'ping' && e.why === 'redstar') {
+      // A red star over a friend: come here. Not everybody does.
+      const flare = this.world.items.find((i) => i.kind === 'flare' && i.stuck > 0 && dist(i, e) < 3);
+      if (flare && flare.thrower !== this.p.id && dist(e, this.p) < 140 && this.bots.chance(0.35 + this.social * 0.5)) this.called = { who: flare.thrower, until: this.now + 25 };
     } else if (e.type === 'ping' && e.why === 'flare') {
       // Somebody up there has seen him.
       if (dist(e, this.p) < 45 && !(this.threat && this.now - this.threat.seen < 4)) this.threat = { x: e.x, z: e.z, y: this.p.y, vx: 0, vz: 0, aim: 0, seen: this.now };
@@ -227,6 +238,14 @@ export class SurvivorBrain implements Brain {
       this.mood = 'in the basket';
       return this.flyer.aboard(this.heartbeat());
     }
+    if (p.pose >= Pose.barrel) {
+      // Whoever sat in it has left the match to the computer: off it goes, away from him.
+      this.mood = 'in the cannon';
+      this.body.halt();
+      if (this.threat) o.look = angleTo(p, this.threat) + Math.PI;
+      if (p.pose === Pose.barrel && !lit(world) && p.poseTime > 1.5) o.press.push('tapUse');
+      return;
+    }
     if (this.sapper.flees()) return void (this.mood = 'powder');
     const cage = this.cracker.trapped();
     const prize = this.heartbeat() <= 0 ? this.cracker.prize(cage) : undefined;
@@ -240,14 +259,23 @@ export class SurvivorBrain implements Brain {
     if (this.gunner.shoots(this.guess(), this.threat ? this.now - this.threat.seen : 99, this.wicked())) return void (this.mood = 'aim');
     if (this.feedsHim()) return void (this.mood = 'feeds him');
     if (this.danger()) return;
-    if (this.untie() || this.unloop()) return;
+    if (this.untie() || this.sparks() || this.unloop()) return;
     if (p.role !== 'traitor' && this.share()) return;
     if (this.wary()) return;
     if (this.cracker.aside()) return void (this.mood = 'looks on');
     if (p.role === 'traitor') this.whisper();
+    this.pocket();
     if (this.gunner.loads(this.heartbeat() <= 0 && world.sailing <= 0)) return void (this.mood = 'load');
     if (this.sapper.opens(this.known, this.heartbeat() <= 0 && world.sailing <= 0)) return void (this.mood = 'powder');
     this.work();
+  }
+
+  /** What is in the pocket, when its moment has come (uses.ts). Not somebody else's, whose person is only away. */
+  private pocket(): void {
+    const { p, world, bots } = this;
+    const item = bots.minded.has(p.id) ? undefined : pocketOf(world, p);
+    const how = { near: this.heartbeat(), unseen: this.threat ? this.now - this.threat.seen : 99, chance: (n: number) => bots.chance(n) };
+    if (item && useOf(item.kind)?.bot?.(world, p, how)) this.o.press.push('gadget');
   }
 
   private laid = -1;
@@ -1016,6 +1044,9 @@ export class SurvivorBrain implements Brain {
     if (stuck && this.allowed(`fetch${stuck.id}`) && !(traitor && this.due && !this.witness())) return { do: 'free', item: stuck.id };
     const locked = guest && dist(guest, p) > 30 ? undefined : this.cracker.find();
     if (locked && this.allowed(`crack${locked.id}`) && !(traitor && this.due && !this.witness())) return { do: 'crack', item: locked.id };
+    const caller = this.called && this.now < this.called.until && p.carry < 0 ? world.players[this.called.who] : undefined;
+    this.called = undefined;
+    if (caller?.status === 'up' && caller.role !== 'killer') return { do: 'follow', who: caller.id, until: this.now + 45, side: bots.range(-1, 1), still: 0, far: 150 };
     // A friend with the battery is slow alone.
     const porter = doing === 'follow' || doing === 'trail' ? undefined : bots.near(p, 30, (q) => q.status === 'up' && q.carry >= 0 && (q.load ?? 1) < 1 && !bots.claimed(`with${q.id}`, p.id));
     if (porter && this.social > 0.25) return { do: 'follow', who: porter.id, until: this.now + 40, side: 1, still: 0 };
@@ -1029,6 +1060,9 @@ export class SurvivorBrain implements Brain {
     }
     const arms = this.wanted((i) => this.gunner.wants(i), 45);
     if (arms) return { do: 'fetch', item: arms.id, shown: 0 };
+    // What lies near the way, if they know what to do with it.
+    const toy = p.gadget < 0 && !bots.minded.has(p.id) ? this.wanted((i) => isGadget(i) && !!useOf(i.kind)?.bot && !spared(world, i), 25) : undefined;
+    if (toy) return { do: 'fetch', item: toy.id, shown: 0 };
     // Everybody sees where the totem is. A few minutes without food and somebody should go.
     const { totem } = game;
     if (doing !== 'feed' && p.food > 0 && this.allowed('feed') && !bots.claimed('feed', p.id) && (totem.holder === ON_GROUND || totem.holder === p.id)) {
@@ -1763,6 +1797,24 @@ export class SurvivorBrain implements Brain {
     o.stop = 1.3;
     o.run = true;
     if (reach(p, q) < 1.9) o.press.push('tapUse');
+    return true;
+  }
+
+  /** Somebody sits in the cannon and looks at them: a light. */
+  private sparks(): boolean {
+    const { p, o, bots, world } = this;
+    const [gun, who] = [theGun(), world.players[world.cannon?.who ?? -1]];
+    if (!gun || !who || who.bot || lit(world) || who.poseTime < 2.5 || dist(p, gun) > 16 || Math.abs(p.y - gun.y) > 3) return false;
+    if (bots.claimed('cannon', p.id)) return false;
+    bots.claim('cannon', p.id, 2);
+    this.mood = 'cannon';
+    o.look = angleTo(p, gun);
+    if (cannonFor(world, p) === 'light') {
+      this.body.halt();
+      o.press.push('tapUse');
+      return true;
+    }
+    this.stand(gun, 1.9);
     return true;
   }
 

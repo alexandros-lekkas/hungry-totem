@@ -16,6 +16,10 @@ import { swell } from './sea';
 import { Splash } from './splash';
 import { PLAIN } from './surface';
 import { LANDS, LANDS_AT } from './firstperson';
+import { CrackerPlay } from './crackers';
+import { DrinkPlay } from './drink';
+import { CoinPlay } from './coin';
+import { HivePlay } from './hive';
 import { GunSmoke } from './musket';
 import { KegSmoke } from './powder';
 
@@ -145,6 +149,8 @@ const CHIP = look(Shape.chip, '#b07b48', { life: [0.6, 1.1], size: [0.04, 0.085]
 const SHELL = { ...CHIP, color: new THREE.Color('#7a5236') };
 /** Dust that comes down between the boards when somebody walks upstairs. */
 const SIFT = look(Shape.puff, '#b3a48c', { alpha: 0.42, life: [0.9, 1.5], size: [0.03, 0.06], grow: 3, drag: 2.2, gravity: 5 });
+/** Cloth of a broken umbrella, and what held it. */
+const TORN = ['#c8432f', '#efe2c4'].map((c) => look(Shape.chip, c, { life: [1.1, 2], size: [0.09, 0.2], gravity: 4.5, drag: 2.4, spin: 9 }));
 const CRUMB = look(Shape.chip, '#f0dfb8', { life: [0.5, 0.9], size: [0.02, 0.042], gravity: 9, drag: 1, spin: 9 });
 const DROP = look(Shape.drop, '#a9d4e6', { alpha: 0.9, life: [0.45, 0.8], size: [0.01, 0.026], gravity: 14, drag: 0.35, stretch: 0.5, lit: 0.75 });
 const FOAM = look(Shape.puff, '#d3e6ee', { alpha: 0.55, life: [0.35, 0.62], size: [0.09, 0.17], grow: 2, drag: 1.2, gravity: 9, lit: 0.85 });
@@ -247,6 +253,10 @@ export class Effects {
   private hooked = -1;
   private hookedAt = -9;
   private gun = new GunSmoke(this.dots);
+  readonly hives = new HivePlay(this.dots);
+  readonly coins = new CoinPlay(this.dots);
+  readonly drinks = new DrinkPlay(this.dots);
+  readonly crackers = new CrackerPlay(this.dots);
   readonly kegs = new KegSmoke(this.dots);
   /** Everything that happens in water. */
   readonly water = new Splash(this.dots);
@@ -356,6 +366,8 @@ export class Effects {
   event(e: GameEvent, world: World): void {
     if (!this.stage) return;
     this.firm.event(e, world);
+    this.coins.event(e, world, this.stage);
+    this.drinks.event(e, world, this.stage);
     if (e.type === 'hook') {
       const thrower = this.stage.people[world.players.findIndex((p) => p.role === 'killer')];
       this.rope.fly({ x: e.tx, y: e.ty, z: e.tz }, e.hit >= 0, thrower?.first ? thrower.letGo : undefined);
@@ -373,6 +385,11 @@ export class Effects {
     if (e.type !== 'sound' || this.away(e.x, e.z) > FAR) return;
     const who = nearest(world.players, e.x, e.z, 1.2);
     const y = who?.y ?? landHeight(e.x, e.z);
+    if (e.name === 'umbrellabreaks') {
+      const [x, z] = [e.x + Math.sin(who?.aim ?? 0) * 0.8, e.z + Math.cos(who?.aim ?? 0) * 0.8];
+      const some = (v: number) => (Math.random() - 0.5) * v;
+      for (let i = 0; i < 22; i++) this.dots.spawn(i % 5 ? TORN[i % 2] : CHIP, x + some(0.7), y + 1.1 + some(0.8), z + some(0.7), some(7), 1 + Math.random() * 3.5, some(7), 1, y);
+    }
     const tall = who?.role === 'killer' && !masked(who) ? 1.5 : 1;
     if (e.name === 'punch' || e.name === 'hit') {
       // On the side of the body that faces you, or the body would hide it.
@@ -546,6 +563,10 @@ export class Effects {
       he.hookOut = this.rope.flying;
     }
     this.gun.update(world, stage, this.dt);
+    this.hives.update(world, stage, this.dt);
+    this.coins.update(world, stage, this.dt);
+    this.drinks.update(world, stage, this.dt);
+    this.crackers.update(world, stage, this.dt);
     if (world.kegs) this.kegs.update(world, stage, this.dt, time);
     this.things(world);
     this.totem(world, talk);

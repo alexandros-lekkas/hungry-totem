@@ -65,14 +65,14 @@ export class Opening {
   /** Between the hands and the match: while the film runs you stand still, and the press that ends it is not also a blow or a jump. */
   hold(input: Input): Input {
     if (!this.on && !this.hush) return input;
-    const pressed = !!(input.jump || input.use || input.tapUse || input.feed || input.drop || input.lantern || input.act || input.emote || input.grab);
+    const pressed = !!(input.jump || input.use || input.tapUse || input.feed || input.drop || input.lantern || input.act || input.gadget || input.emote || input.grab);
     // A gamepad sends no events of its own.
     if (this.on && (pressed || Math.hypot(input.mx, input.mz) > 0.5)) {
       this.end(this.playing);
       this.hush = performance.now() + 250;
     }
     if (!this.on && !pressed && performance.now() > this.hush) this.hush = 0;
-    const calm = { ...input, jump: false, use: false, tapUse: false, feed: false, drop: false, lantern: false, act: false, emote: 0, grab: false };
+    const calm = { ...input, jump: false, use: false, tapUse: false, feed: false, drop: false, lantern: false, act: false, gadget: false, emote: 0, grab: false };
     return this.on ? { ...calm, mx: 0, mz: 0, sprint: false } : calm;
   }
 

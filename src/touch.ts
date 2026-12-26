@@ -15,6 +15,8 @@ import { carryOffer, lessonOf, ownOffer, victim, wordOf } from './sim/offer';
 import { frightens } from './sim/offer';
 import { thumbOffer } from './thumb';
 import { atWorks } from './sim/vaults';
+import { pocketOf } from './sim/gadgets';
+import { useOf } from './sim/uses';
 import { CONFESS_TIME, listener } from './sim/weight';
 import { SIGN_NAMES, icon as sign, type IconName } from './ui';
 
@@ -93,6 +95,7 @@ export class Touch {
   private toss: HTMLButtonElement;
   private trick: HTMLButtonElement;
   private lamp: HTMLButtonElement;
+  private pocket: HTMLButtonElement;
   private pause: HTMLButtonElement;
   private sprint: HTMLButtonElement;
   /** A finger that shows how, one for each half of the screen. */
@@ -131,6 +134,7 @@ export class Touch {
     this.jump = add('jump', 'jump', 'Jump');
     this.toss = add('toss');
     this.trick = add('trick');
+    this.pocket = add('pocket');
     this.lamp = add('lamp', 'lantern', 'Lantern');
     this.pause = add('stop', 'pause', 'Pause');
     this.sprint = add('sprint', 'run', 'Run');
@@ -140,7 +144,7 @@ export class Touch {
     this.now.hidden = true;
     this.box.append(...this.how, this.now);
     document.getElementById('hud')!.append(this.box);
-    for (const b of [this.act, this.jump, this.toss, this.trick, this.lamp]) b.addEventListener('pointerdown', (e) => this.push(b, e));
+    for (const b of [this.act, this.jump, this.toss, this.trick, this.lamp, this.pocket]) b.addEventListener('pointerdown', (e) => this.push(b, e));
     this.sprint.addEventListener('pointerdown', (e) => this.dash(e));
     // A look around may begin there.
     this.pause.addEventListener('pointerdown', (e) => { if (this.hands.active && this.look.id < 0) this.aim(e, 9); });
@@ -496,6 +500,11 @@ export class Touch {
     this.trick.classList.toggle('worn', worn);
     this.trick.classList.toggle('slips', worn && p.trick < FACE_WAIT - FACE_SLIPS);
     if (trick) this.full(this.trick, worn ? clamp((p.trick - FACE_WAIT + FACE_TIME) / FACE_TIME, 0, 1) : 1 - clamp(p.trick / TRICKS[trick], 0, 1));
+    const toy = pocketOf(world, p);
+    const use = toy && useOf(toy.kind);
+    this.set(this.pocket, up && mayAct && use ? { key: 'KeyR', picture: portrait(toy.kind), name: use.deed, tone: 'plain', aims: use.aims, lesson: `pocket ${toy.kind}`, word: use.deed } : undefined);
+    this.word(this.pocket, this.deeds.get(this.pocket));
+    this.pocket.classList.toggle('on', p.using > 0);
     hide(this.lamp, !up || p.role === 'killer');
     this.lamp.classList.toggle('on', p.lantern);
     const aside = up && mayAct && atWorks(p, this.aside ? 2.5 : 2.1);

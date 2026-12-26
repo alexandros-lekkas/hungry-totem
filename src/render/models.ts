@@ -10,6 +10,7 @@ import { ancient, barrel, bonfire, idol, makeNote, strewn, tiki } from './things
 
 export { makeBoat } from './landmarks';
 export { makeItem, makeLantern, makeProp, makeTotem, showStuck, stuff, thingsReady, type Totem } from './things';
+import { stand } from './stands';
 
 export interface Scenery {
   near: () => THREE.BufferGeometry;
@@ -30,7 +31,7 @@ export const SCENERY: Record<DecorKind, Scenery> = {
   trampoline: made(MADE.trampoline), sign: made(MADE.sign), note: { near: makeNote, material: strewn },
   idol: { near: idol, material: ancient }, perch: { near: perch },
   suitcase: made(NOOK_MODELS.suitcase), grave: made(NOOK_MODELS.grave), hammock: made(NOOK_MODELS.hammock), cart: made(NOOK_MODELS.cart), arch: made(MADE.arch, true), plane: made(NOOK_MODELS.plane, true),
-  rack: made(NOOK_MODELS.rack), dummy: made(NOOK_MODELS.dummy), fallen: made(NOOK_MODELS.fallen), well: made(NOOK_MODELS.well), bones: made(NOOK_MODELS.bones),
+  rack: made(NOOK_MODELS.rack), dummy: made(NOOK_MODELS.dummy), fallen: made(NOOK_MODELS.fallen), well: made(NOOK_MODELS.well), bones: made(NOOK_MODELS.bones), stand: made(stand),
 };
 
 /** Everything built on the island: houses, the pier, and the big lights you can see from far away. */

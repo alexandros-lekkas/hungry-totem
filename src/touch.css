@@ -64,6 +64,13 @@
 #thumbs.aside :is(.jump, .toss, .trick) { --s: calc(62 * var(--u)); right: calc(var(--r) + 11 * var(--u)); bottom: calc(var(--b) + 96 * var(--u)); }
 #thumbs.aside:has(:is(.toss, .trick):not([hidden])) .jump { opacity: 0; pointer-events: none; }
 
+/* What is in the pocket: over the stick hand's side of the jump. */
+#thumbs .pocket { --s: calc(62 * var(--u)); --fill: 0.6; right: calc(var(--r) + 172 * var(--u)); bottom: calc(var(--b) + 78 * var(--u)); }
+#thumbs .pocket.on { --up: url(./touch-art/gold.svg); --down: url(./touch-art/gold-down.svg); opacity: 1; }
+#thumbs.aside .pocket { opacity: 0; pointer-events: none; }
+/* Upright there is no room beside the stick: over the microphone. */
+@media (orientation: portrait) { #thumbs .pocket { right: calc(var(--r) + 20px); bottom: calc(var(--b) + 192 * var(--u)); } }
+
 /* Seldom needed: next to the map, out of the way */
 #thumbs :is(.lamp, .stop) { --s: 46px; right: calc(var(--r) + 116px); top: var(--t); }
 #thumbs .lamp { top: calc(var(--t) + 50px); }

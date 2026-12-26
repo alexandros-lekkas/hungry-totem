@@ -1,9 +1,14 @@
 /** How a computer killer hunts: looks, listens, creeps up, chases, loses people and gives up. */
+import { running } from './gadgets';
+import { litUp } from './flare';
+import { useOf } from './uses';
 import { SUNK, UNSEEN, lush, masked, overWater } from './gimmick';
 import { ON_GROUND, isPart, type GameEvent, type Player, nearestSpot } from './game';
 import { BOAT, CAMP, HIDING_SPOTS, clamp, clearLine, dist, landHeight, pierPoint, storey, type Vec2 } from './island';
 import { STANDS } from './bored';
-import { angleBetween, reach, runs } from './move';
+import { Pose, angleBetween, reach, runs } from './move';
+import { landing, theGun } from './shot';
+import { drowned } from './crackers';
 import { LOUD, ringing } from './noise';
 import { absent } from './prowl';
 import { open } from './path';
@@ -120,6 +125,22 @@ export class KillerBrain implements Brain {
       return;
     }
     if (e.type !== 'sound') return;
+    if (e.name === 'crackers') {
+      // He takes it for a musket, once. If he has nobody before him, he goes there.
+      if (dist(e, this.p) > 6) this.noise = { x: e.x, z: e.z, time: this.now, loud: 3 };
+      return;
+    }
+    // Lost in the bangs.
+    if (drowned(bots.game.world, e)) return;
+    // The bang is heard everywhere, and whoever looks up sees where they come down.
+    if (e.name === 'cannon') {
+      const flies = bots.game.world.players.find((q) => q.pose === Pose.fly);
+      const gun = theGun();
+      const to = (flies && gun && landing(gun, flies.yaw)) || e;
+      if (!flies && dist(e, this.p) > 60) return;
+      this.noise = { x: to.x + bots.range(-6, 6), z: to.z + bots.range(-6, 6), time: this.now, loud: 3 };
+      return;
+    }
     // Something stuck groans far off (toll.ts). Often he goes and looks, at a walk. Close by he has heard the work itself.
     if (e.name === 'groan') {
       const far = dist(e, this.p);
@@ -222,7 +243,8 @@ export class KillerBrain implements Brain {
         continue;
       }
       const hunted = q.id === this.target && this.now - k.seen < 1.5;
-      const range = (q.lantern && q.carry < 0 ? 31 : 18) * (runs(q) ? 1.2 : q.speed < 0.5 ? 0.8 : 1) * (1 - ease * 0.35) * (hunted ? 1.25 : 1);
+      // Whoever stands under a flare can be seen from far away.
+      const range = litUp(bots.game.world, q) ? 48 : (q.lantern && q.carry < 0 ? 31 : 18) * (runs(q) ? 1.2 : q.speed < 0.5 ? 0.8 : 1) * (1 - ease * 0.35) * (hunted ? 1.25 : 1);
       // However gentle, it never looks past someone who stands in plain view.
       if ((d < 2.2 && (Math.abs(q.y - p.y) < 1.8 || !(storey(p) || storey(q)))) || bots.sees(p, q, Math.max(range, 14), hunted ? 1.25 : 0.9)) {
         const gain = Math.max(d < 12 ? 0.11 : 0.04, 0.1 * Math.min(3.2, (range / Math.max(d, 3)) ** 1.4) * (1 - ease * 0.5));
@@ -231,7 +253,7 @@ export class KillerBrain implements Brain {
       } else {
         k.notice = Math.max(0, k.notice - 0.05);
         // Running feet.
-        if (runs(q) && q.grounded && d < 13 * ringing(q) * (1 - ease * 0.5) && this.mood !== 'chase' && bots.chance(0.08)) this.listenTo(q, d, 1);
+        if (runs(q) && q.grounded && !drowned(bots.game.world, q) && d < 13 * ringing(q) * (1 - ease * 0.5) && this.mood !== 'chase' && bots.chance(0.08)) this.listenTo(q, d, 1);
       }
     }
   }
@@ -604,6 +626,16 @@ export class KillerBrain implements Brain {
     if (dist(n, BOAT) < 12 && this.dip(70)) {
       this.noise = undefined;
       return this.be('roam');
+    }
+    // What made it stands there and goes on: he puts an end to it.
+    const toy = this.bots.game.world.items.find((i) => running(i) && !!useOf(i.kind)?.breaks && dist(i, this.p) < 13 && clearLine(this.p, i));
+    if (toy) {
+      o.to = toy;
+      o.stop = 1.2;
+      o.run = false;
+      o.look = dist(this.p, toy) < 5 ? angleTo(this.p, toy) : undefined;
+      if (dist(this.p, toy) < 1.8) o.press.push('act');
+      return;
     }
     o.to = n;
     o.stop = 2.5;

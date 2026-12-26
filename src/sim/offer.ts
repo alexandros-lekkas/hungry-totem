@@ -19,9 +19,14 @@ import { unarmed } from './prowl';
 import { HANGS, HANGS_KILLER, nooseAhead, nooseOf } from './noose';
 import { fuseEnd, kegFor, shareOf } from './powder';
 import { rising, ropeFor, spent } from './cargo';
+import { HISS, cannonFor, left, stuck } from './cannon';
+import { theGun } from './shot';
 import { AFTER, burns, tableFor, tooHot } from './observatory';
 import { SMEAR, WOUND, barred, blowAt, coverAt, drumAt, gateAt, headAt, bellAt, boardsAt, chimeAt, plateAt, projectorAt, touchFor } from './vaults';
 import { twistOf } from './twists';
+import { pestered } from './hive';
+import { isGadget, mayPocket } from './gadgets';
+import { useOf } from './uses';
 import { crateFor } from './twists/drop';
 import { CLIMB, climbing, rowboatFor, spotOf } from './twists/rowboat';
 import { atRadio, cutTime, flyFor, mayFlare, seated, seatsFor, wakesAt } from './balloon';
@@ -73,9 +78,9 @@ const nearest = <T extends Vec2>(list: T[], p: Vec2): T | undefined => list.sort
 const wanted = (list: Item[], p: Player): Item | undefined => list.sort((a, b) => meant(p, a) - meant(p, b))[0];
 const facing = (p: Player, o: Vec2) => Math.abs(angleBetween(p.aim, Math.atan2(o.x - p.x, o.z - p.z)));
 
-export const frozen = (world: World, p: Player) => world.phase !== 'play' || p.limp > 0 || unarmed(world, p);
+export const frozen = (world: World, p: Player) => world.phase !== 'play' || p.limp > 0 || unarmed(world, p) || pestered(world, p);
 const canTake = (p: Player, i: Item) => i.kind !== 'snare' && (i.kind === 'bandage' ? p.role !== 'killer' && p.hp < 3
-  : isFood(i) ? p.food < 3 : i.kind === 'powder' ? p.role !== 'killer' && p.powder < 1 : p.carry < 0 && !(isPart(i) && (p.role === 'killer' || i.stuck > 0)));
+  : isFood(i) ? p.food < 3 : i.kind === 'powder' ? p.role !== 'killer' && p.powder < 1 : isGadget(i) ? mayPocket(p, i) : p.carry < 0 && !(isPart(i) && (p.role === 'killer' || i.stuck > 0)));
 const through = (world: World, p: Player) => (i: Item) => !barred(world, p, i);
 const boatReady = (world: World) => (world.lesson?.step ?? 'engine') === 'engine' && world.items.every((i) => !isPart(i) || i.holder === IN_BOAT);
 const atBoat = (): Offer['at'] => ({ x: BOAT.x, z: BOAT.z, y: 1.9 });
@@ -152,6 +157,15 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
       if (behind.length) return { key: 'E', on: { kind: 'boat', id: 0 }, at: atBoat(), does: 'boat', uses: 'next', behind, hold: true, share: p.hold / CAST_OFF, text: 'Hold to leave without them' };
     }
     if (atHelm(p) && world.sailing <= 0 && boatReady(world)) return { key: 'E', on: { kind: 'boat', id: 0 }, at: atBoat(), does: 'boat', uses: 'run', hold: true, share: world.engine, text: 'Hold to start' };
+    const gun = theGun();
+    const shoots = gun && cannonFor(world, p);
+    if (shoots) {
+      const inside = p.pose === Pose.barrel;
+      const at = inside ? { x: p.x + Math.sin(p.aim) * 3, z: p.z + Math.cos(p.aim) * 3, y: p.y + 1.5 } : { x: gun.x, z: gun.z, y: gun.y + 2.1 };
+      if (shoots === 'burns') return { key: 'E', on: self, at, does: 'cannon', uses: 'flame', goes: true, share: 1 - left(world) / HISS, text: 'Hold on' };
+      if (shoots === 'light') return { key: 'E', on: self, at, does: 'cannon', uses: 'flame', lesson: inside ? undefined : 'cannon light', text: inside && !stuck(world, p) ? 'Light it. Jump to climb out' : 'Light it' };
+      return { key: 'E', on: self, at, does: 'cannon', uses: 'next', lesson: 'cannon', lacks: shoots === 'hot' ? 'wait' : undefined, text: 'Climb in' };
+    }
     const table = tableFor(p);
     const rope = ropeFor(p);
     // Pulled: the time left to be somewhere else.
@@ -217,7 +231,7 @@ export function mainOffer(world: World, p: Player): Offer | undefined {
   if (p.food > 0 && near(totem)) return { key: 'E', on: { kind: 'item', id: totem.id }, at: top(totem), does: 'totem', uses: 'coconut', ...thanks(p), text: 'Feed' };
   if (p.grip < 0) {
     const i = wanted(world.items.filter((o) => near(o) && canTake(p, o)), p);
-    if (i) return { key: 'E', on: { kind: 'item', id: i.id }, at: top(i), does: i.kind === 'bandage' ? 'heart' : 'take', uses: i.kind, text: i.kind === 'bandage' ? 'Heal' : `Take ${i.kind}` };
+    if (i) return { key: 'E', on: { kind: 'item', id: i.id }, at: top(i), does: i.kind === 'bandage' ? 'heart' : 'take', uses: i.kind, text: i.kind === 'bandage' ? 'Heal' : isGadget(i) ? `Take the ${useOf(i.kind)?.name}` : `Take ${i.kind}` };
   }
   if (p.food > 0 && held === totem) return { key: 'E', on: self, at: over(p), does: 'totem', uses: 'coconut', ...thanks(p), text: 'Feed' };
   const trap = good ? snareAhead(world, p) : undefined;

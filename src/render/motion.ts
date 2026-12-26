@@ -9,6 +9,7 @@
 import type { FeelingName } from './faces';
 import * as THREE from 'three';
 import { BOAT, clamp } from '../sim/island';
+import { uses } from '../sim/gadgets';
 import { PERSON, Pose, OVER, angleBetween, atWall, climbing, reach } from '../sim/move';
 import { Emote } from '../sim/emotes';
 import { reachOf, struckBy } from '../sim/prowl';
@@ -19,6 +20,7 @@ import type { Frame } from './outfits';
 import { Startle, banged, type Jolt } from './startle';
 import { WAKES } from '../sim/musket';
 import { flyFor } from '../sim/balloon';
+import { since, throws, toyArm } from './toyarm';
 import { dazed, gunArms, kneel } from './gunpose';
 import { Labour } from './toil';
 import type { Grasp } from './grasp';
@@ -405,6 +407,8 @@ export class Motion {
   punch = 9;
   strike = 9;
   toss = 9;
+  /** What was switched on a moment ago (toyhand.ts). */
+  private toyed = 0;
   /** What was thrown was small, with one hand. */
   overarm = false;
   /** Shot: down on one knee. */
@@ -667,6 +671,10 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     this.got = p.carry >= 0 ? this.got + dt : 0;
     this.held = holding;
     if (this.food >= 0 && p.food < this.food) { this.toss = 0; this.overarm = true; }
+    // Thrown out of the pocket: the same arm.
+    if (this.toyed && p.using !== this.toyed && p.gadget < 0 && throws(this.toyed)) { this.toss = 0; this.overarm = true; }
+    this.toyed = p.using;
+    since(p, time);
     this.food = p.food;
     if (p.swings !== this.swings) {
       this.swings = p.swings;
@@ -755,6 +763,7 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     else if (p.status === 'down') mode = 'crawl';
     else if (climbing(p)) mode = 'climb';
     else if (p.pose === Pose.swim) mode = 'swim';
+    else if (p.pose === Pose.barrel) mode = 'stuffed';
     else if (p.pose === Pose.dive) mode = 'dive';
     else if (p.pose === Pose.slide) mode = 'slide';
     // Shot by a friend: first sits there for a moment.
@@ -847,6 +856,7 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     else if (mode === 'hung') { this.hang(p, hung, time); this.tuck((p as { tucked?: number }).tucked ?? 0); }
     else if (mode === 'dive' || mode === 'slide') this.dive(p, time, mode === 'slide');
     else if (mode === 'rise') this.rise(p, mood);
+    else if (mode === 'stuffed') this.stuffed(time);
     else if (mode === 'climb') mood.boards === undefined ? (p.pose === Pose.climb ? this.climb(p) : this.haul(p), this.cling(p)) : this.boards(mood.boards / size);
     else if (mode === 'kick') this.kick(p, root, dt);
     else if (mode === 'swim') this.swim(p, dt, time, roll);
@@ -905,6 +915,15 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
       if (mode === 'ghost' && p.emote !== Emote.sit) this.tail(ahead, time);
       busy = `emote${p.emote}`;
     } else if (mode === 'ground' || mode === 'bench' || mode === 'air' || mode === 'ghost') busy = this.work(p, mood, time, first, snared, mode === 'air', dt);
+    // The left hand has the umbrella: over the head, or before the chest.
+    if (uses(p, 'umbrella') && (mode === 'air' || mode === 'ground')) {
+      const up = mode === 'air';
+      want[C.lx] = up ? 0.1 : 0.12;
+      want[C.lx + 1] = f.shoulder[1] + (up ? 0.34 : -0.06);
+      want[C.lx + 2] = up ? 0.1 : 0.34;
+      want[C.el] = up ? 0.3 : 0.8;
+      if (up) for (const a of [C.fz, C.gz]) want[a] += 0.09 * sin(time * 2.2 + a);
+    }
     this.leap = 0;
     if (!this.killer && !first && mode === 'ground' && this.startle.much > 0.01) busy = this.start(p, busy, !!mood.own);
     if (mode === 'ground' && !first) this.labour.after(this, p, root, busy);
@@ -1684,7 +1703,8 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
     const rising = max(0, up);
     const falling = max(0, -up);
     // Long falls get wild arms.
-    const long = clamp((-p.vy - 9) / 6, 0, 1);
+    const shot = p.pose === Pose.fly;
+    const long = shot ? 1 : clamp((-p.vy - 9) / 6, 0, 1);
     // The foot behind pushes off, the knee in front goes up.
     if (this.body !== 'air' && this.body !== 'kick') this.lead = abs(this.pose[C.fz] - this.pose[C.gz]) > 0.04 ? (this.pose[C.fz] > this.pose[C.gz] ? 0 : 1) : cos(this.cyc * TAU) > 0 ? 0 : 1;
     const { lead } = this;
@@ -1699,20 +1719,34 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
       const k = s ? -1 : 1;
       const [a, h] = [s ? C.gx : C.fx, s ? C.rx : C.lx];
       const front = s === lead ? 1 : 0;
-      const kick = sin(time * 13 + s * PI) * 0.06 * long;
+      const kick = sin(time * 13 + s * PI) * (shot ? 0.13 : 0.06) * long;
       w[a] = k * f.ankle[0] * 0.95 + side * 0.01;
       w[a + 1] = f.ankle[1] + lerp(front ? 0.25 : 0.13, front ? 0.05 : 0.09, falling) - 0.15 * push * (1 - front) + 0.08 * push * front + (front ? 0.06 : 0.13) * top + kick;
       // The leg that pushed off is drawn in under the body at the top and is on its way through by the time the other lands.
       w[a + 2] = (front ? 0.12 + 0.09 * top * (1 - falling) + 0.1 * falling : -0.18 - 0.17 * push + 0.12 * falling) * go + (front ? 0.07 : -0.05) + kick;
       w[s ? C.gp : C.fp] = lerp(front ? 0.15 : 0.75 + 0.45 * push, front ? -0.12 : 0.45, falling);
       const swing = front ? -1 : 1;
-      const flap = sin(time * 15 + s * 2.2) * 0.1 * long;
+      const flap = sin(time * 15 + s * 2.2) * (shot ? 0.24 : 0.1) * long;
       w[h] = k * (f.shoulder[0] + 0.1 + 0.07 * top + 0.05 * falling + 0.12 * long);
       w[h + 1] = f.shoulder[1] - 0.29 + (front ? 0.02 : 0.17) * push + 0.07 * top + 0.04 * falling + 0.27 * long + flap;
       w[h + 2] = 0.1 + 0.05 * falling + swing * (front ? 0.17 : 0.24) * go * (0.5 + 0.5 * up) + flap * k;
       w[s ? C.er : C.el] = 0.8;
     }
     if (this.killer) this.restWeapon();
+  }
+
+  /** In the cannon: both hands on its lip beside the chin, legs together. */
+  private stuffed(time: number): void {
+    const { want: w, f } = this;
+    for (const s of [0, 1]) {
+      const k = s ? -1 : 1;
+      const [a, h] = [s ? C.gx : C.fx, s ? C.rx : C.lx];
+      w[a] = k * 0.07;
+      w[h] = k * 0.27;
+      w[h + 1] = f.shoulder[1] - 0.1 + 0.01 * sin(time * 3 + s);
+      w[h + 2] = 0.24;
+      w[s ? C.er : C.el] = 0.9;
+    }
   }
 
   /** Upside down by the left foot, which noose.ts holds in the air: here everything hangs upwards. A tug at the rope bends the body to it. */
@@ -2810,6 +2844,7 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
       w[C.el] = w[C.er] = 0.4;
       return 'carry';
     }
+    if (p.using && this.toss > 0.3 && toyArm(this, p, n, time, beatUp)) return 'toy';
     if (this.toss < 0.55) {
       const food = this.overarm;
       const t = this.toss;

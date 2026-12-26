@@ -16,7 +16,7 @@ export class Girth {
   private to: number;
   /** The middle of each fist, from its elbow, with the arm at rest. */
   readonly fists: [number, number, number][];
-  private skull: number;
+  readonly skull: number;
   /** The edge of a hat that is wide all round: how far out, and how high. */
   private brim = 0;
   private edge = 0;
@@ -29,6 +29,8 @@ export class Girth {
   readonly fist: number;
   /** From the ankle to the tip of the shoe. */
   readonly toe: number;
+  /** How far back a bag on the back reaches, and its lower edge. */
+  readonly bag?: { back: number; low: number };
   /** What sticks up from a bag behind the head, as [height, depth, half its length], its lower edge, and the middle of the head. */
   readonly load?: { top: [number, number, number]; foot: [number, number]; head: number; free: number };
 
@@ -70,6 +72,7 @@ export class Girth {
       bag.expandByPoint(V);
       if (V.y > f.neck + 0.08) roll.expandByPoint(V);
     }
+    if (!bag.isEmpty()) this.bag = { back: -bag.min.z, low: bag.min.y };
     if (!roll.isEmpty()) {
       const [z, head] = [(roll.min.z + roll.max.z) / 2, (crown.min.y + crown.max.y) / 2];
       const y = roll.max.y - (roll.max.z - roll.min.z) / 2;
@@ -118,6 +121,17 @@ export class Girth {
     const most = (l: number[]) => (l.length ? l.sort((a, b) => a - b)[Math.floor(l.length * 0.96)] : 0.1);
     seen.forEach(([x, a, b], i) => { this.wide[i] = most(x); this.front[i] = most(a); this.back[i] = most(b); });
     this.belly = (this.front[2] + this.front[3] + this.front[4]) / 3;
+  }
+
+  /** How far out the trunk, and the coat round it, come between two heights, towards (x, z), which is 1 long. */
+  out(low: number, high: number, x: number, z: number): number {
+    let far = 0;
+    for (let i = 0; i < ROWS; i++) {
+      const y = this.from + ((i + 0.5) / ROWS) * (this.to - this.from);
+      if (Math.abs(y - (low + high) / 2) > (high - low) / 2 + (this.to - this.from) / ROWS) continue;
+      far = Math.max(far, 1 / Math.hypot(x / this.wide[i], z / (z > 0 ? this.front : this.back)[i]));
+    }
+    return far;
   }
 
   /** Moves a point, given on the resting body, straight out of the trunk. Says whether it had to. */

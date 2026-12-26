@@ -14,6 +14,7 @@ import { openHand } from './signs';
 import { OwnSigns } from './ownsigns';
 import { makeItem } from './things';
 import { Spring, beat, step, type Motion } from './motion';
+import { ownHold, toySide } from './toyhand';
 import { swell } from './sea';
 import { GUN_WAY, gunKick, gunWay } from './musket';
 
@@ -203,7 +204,7 @@ export function inFront(thing: THREE.Object3D, on: boolean, light = 1): void {
 }
 
 /** The middle of a thing and its longest side, as it was made. */
-interface Size { middle: THREE.Vector3; long: number; wide: number }
+interface Size { middle: THREE.Vector3; long: number; wide: number; side?: THREE.Vector3 }
 const [BOX, PART] = [new THREE.Box3(), new THREE.Box3()];
 export function sizeOf(thing: THREE.Object3D): Size {
   let size = thing.userData.size as Size | undefined;
@@ -219,7 +220,7 @@ export function sizeOf(thing: THREE.Object3D): Size {
   });
   if (BOX.isEmpty()) return { middle: vec(), long: 0.6, wide: 0.3 };
   const side = BOX.getSize(X);
-  size = { middle: BOX.getCenter(vec()), long: max(side.x, side.y, side.z), wide: side.x };
+  size = { middle: BOX.getCenter(vec()), long: max(side.x, side.y, side.z), wide: side.x, side: side.clone() };
   return (thing.userData.size = size);
 }
 
@@ -314,6 +315,8 @@ export class FirstPerson {
   readonly lantern = vec();
   readonly load = vec();
   readonly snack = vec();
+  /** The fist that holds what came out of the pocket (toyhand.ts). */
+  readonly toy = vec();
   /** How a load is turned, in the person's own space, and how long it looks. */
   readonly loadTurn = new THREE.Quaternion();
   loadLong = 0.5;
@@ -524,7 +527,7 @@ export class FirstPerson {
     const up = p.status === 'up' && p.limp <= 0;
     const free = up && p.carry < 0 && p.grip < 0;
     const swims = up && p.pose === Pose.swim;
-    const tucked = swims || climbing(p) || p.pose === Pose.dive || p.pose === Pose.slide || p.pose === Pose.rise;
+    const tucked = swims || climbing(p) || p.pose === Pose.dive || p.pose === Pose.slide || p.pose === Pose.rise || p.pose === Pose.barrel;
     const lit = p.lantern && free && !tucked && !big && p.hold <= 0;
     if (fresh) {
       for (const w of [this.lamp, this.hug, this.bite, this.blade]) w.calm();
@@ -665,6 +668,14 @@ export class FirstPerson {
       if (speaks && this.signs.place(p, s, to, near, m.acting.five)) {
         arms.pose(s);
         arms.show(s, true);
+        continue;
+      }
+      // Something small out of the pocket: a whole fist round it, beside the lantern.
+      if (s === toySide(p) && up && !swimming && !clings && ownHold(p, to, k, near, upright, body, time)) {
+        to.sign = undefined;
+        arms.pose(s);
+        arms.show(s, true);
+        this.toy.copy(to.at).applyQuaternion(this.root.quaternion).add(this.root.position);
         continue;
       }
       to.sign = undefined;

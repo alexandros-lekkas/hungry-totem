@@ -160,6 +160,8 @@ describe('the night of everything', () => {
   it.each([[SUNK, 0], [UNSEEN, 0], [HIMSELF, 0.5]])('does nothing where he hides (%i, %d)', (guise, under) => {
     for (const trick of ['nuts', 'hop', 'kegs', 'swap'] as const) {
       const g = night(4);
+      // He keeps the number that is put on him.
+      g.world.killerLook = 'clown';
       const [him, ...rest] = g.world.players;
       // Far from everybody, so that whatever happens there happens because of him.
       const o = meadow();

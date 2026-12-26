@@ -59,7 +59,16 @@ const DRAWN = {
   flame: '<path d="M24 4c2 8 12 12 12 23 0 8-5 16-12 16s-12-8-12-16c0-6 3-9 6-13 1 4 2 6 4 7 1-6 0-11 2-17z" fill="#f0893b"/><path d="M24 24c1 4 5 6 5 11 0 4-2 6-5 6s-5-2-5-6c0-4 3-6 5-11z" fill="#ffd772" stroke="none"/>',
   cake: '<path d="M8 27h32v15H8z" fill="#f0a3a6"/><path d="M14 16h20v11H14z" fill="#f6dfc0"/><path d="M8 27h32v4c-3 5-6 5-8 0-2 6-6 6-8 0-2 6-6 6-8 0-2 5-6 5-8 0z" fill="#fff3df" stroke-width="2.2"/><path d="M24 16v-5" stroke-width="5"/><path d="M24 2c3 3 3 7 0 8-3-1-3-5 0-8z" fill="#ffd772" stroke-width="2"/>',
   place: '<path d="M24 44C14 32 9 26 9 19a15 15 0 0 1 30 0c0 7-5 13-15 25z" fill="#efe6d2"/><circle cx="24" cy="19" r="5.5" fill="#0c151d" stroke="none"/>',
+  // For the pocket: one line a kind.
+  umbrella: '<path d="M24 5C12 5 4 14 3 25c3-3 7-3 10 0 3-4 8-4 11 0 3-4 8-4 11 0 3-3 7-3 10 0C44 14 36 5 24 5z" fill="#d04a3c"/><path d="M24 5c-6 4-10 11-11 20 3-4 8-4 11 0 3-4 8-4 11 0-1-9-5-16-11-20z" fill="#f3ead8"/><path d="M24 25v14c0 6 8 6 8 0"/>',
+  walkie: '<path d="M16 16V4" stroke-width="7.500"/><path d="M16 16V4" stroke="#8d9aa3" stroke-width="2.800"/><path d="M11 14h26v27a3 3 0 0 1-3 3H14a3 3 0 0 1-3-3z" fill="#86934f"/><path d="M16 19h16v7H16z" fill="#ffe1a6" stroke-width="2.200"/><path d="M17 32h14M17 37.500h14" stroke-width="3"/><circle cx="32" cy="11" r="3" fill="#e2574a" stroke-width="2.200"/>',
+  monkey: '<g fill="#7a4a30"><circle cx="11" cy="20" r="5.5"/><circle cx="37" cy="20" r="5.5"/><circle cx="24" cy="21" r="12.5"/></g><path d="M15 23c0-6 6-6 9-3 3-3 9-3 9 3 0 6-4 10-9 10s-9-4-9-10z" fill="#e9b685" stroke-width="2"/><g fill="#0c151d" stroke="none"><circle cx="20" cy="21.500" r="1.900"/><circle cx="28" cy="21.500" r="1.900"/></g><path d="M19.500 27c2.500 3 6.500 3 9 0" stroke-width="2.200"/><path d="M16 11h16l-1.500-8h-13z" fill="#c9413a"/><g fill="#ffd772"><path d="M3 39c0-6 5-9 10-9l6 12c-5 5-16 4-16-3z"/><path d="M45 39c0-6-5-9-10-9l-6 12c5 5 16 4 16-3z"/></g>',
+  flare: '<path d="M6 40L22 24l7 7L13 47z" fill="#d8301f" transform="translate(0 -1)"/><path d="M20 22l5-5 10 10-5 5z" fill="#8f1512"/><path d="M33 1l2 8 8-3-4 7 8 3-8 3 3 7-8-4-1 5-9-9 4-2-6-5 7 0z" fill="#ff9a3c"/><circle cx="34" cy="14" r="4" fill="#fff3c4" stroke="none"/>',
   // The musket
+  hive: '<path d="M24 5c9 0 15 9 15 19S33 43 24 43 9 34 9 24 15 5 24 5z" fill="#c99b5a"/><path d="M12 16h24M9.500 25h29M12 34h24" stroke-width="2.6"/><circle cx="24" cy="30" r="4.500" fill="#3a2612" stroke-width="2"/>',
+  coin: '<circle cx="24" cy="24" r="18" fill="#e9b44c"/><path d="M13 21h17l-5-6M35 27H18l5 6" fill="none" stroke-width="4"/>',
+  drink: '<path d="M15 9h18l2 5v24l-3 5H16l-3-5V14z" fill="#35c4b5"/><path d="M27 15l-9 12h6l-3 10 10-13h-6z" fill="#ffe14d" stroke-width="2.4"/>',
+  crackers: '<path d="M24 3v40" stroke-width="7"/><path d="M24 3v40" stroke="#b08a5a" stroke-width="2.6"/><g fill="#d8322b" stroke-width="2.2"><path d="M22 12l-9 9 5 5 8-8zM26 12l9 9-5 5-8-8zM22 23l-9 9 5 5 8-8zM26 23l9 9-5 5-8-8z"/></g><path d="M18 5h12v7H18z" fill="#ffd772" stroke-width="2.2"/><path d="M24 40l1.500 3 3.500-.500-2 2.500 1 3-4-1.500-4 1.500 1-3-2-2.500 3.500.500z" fill="#ffb347" stroke-width="1.6"/>',
   musket: '<path d="M22 27L43 6" stroke-width="9"/><path d="M22 27L43 6" stroke="#8d9aa3" stroke-width="4"/><path d="M4 36l15-13 13-7 3 4-9 11-6 1-6 12c-5 1-9-3-10-8z" fill="#a8693d"/><path d="M19 32c1 5 5 6 8 3" stroke-width="2.6"/><path d="M20 21l-3-6 6 1 2 4z" fill="#e0ad55"/>',
   powder: '<path d="M7 9c0 21 13 34 29 34 5 0 6-6 2-8-9-4-13-13-13-26z" fill="#e8d5ae"/><path d="M5 5h22v7H5z" fill="#8a5636"/><path d="M36 35l7 1v7l-7-.500z" fill="#ffd772"/><path d="M13 18c2 9 7 15 14 18" stroke="#b99a68" stroke-width="2.4"/>',
   ball: '<circle cx="24" cy="24" r="18" fill="#aab4bb"/><path d="M14.500 19c2-4.500 5-6.500 9.500-6.500" stroke="#eef3f5" stroke-width="3.4"/>',
@@ -73,6 +82,8 @@ const DRAWN = {
 } as const;
 
 const FLAT = {
+  // A barrel that points at the sky, on its wheel.
+  cannon: '<path d="M6 30L30 6l12 12-24 24c-4 2-9 1-11-2s-3-7-1-10z" fill="#c8402f"/><path d="M26 10l12 12M13 23l12 12" stroke="#f0c75e" stroke-width="4"/><circle cx="17" cy="37" r="7" fill="#f3ead8"/><path d="M8 27L4 21" stroke-width="3"/>',
   // A horn that blows.
   horn: '<path d="M5 20h9l17-11v30L14 28H5z" fill="currentColor" stroke-width="3"/><path d="M37 16c4 5 4 11 0 16M42 11c6 8 6 18 0 26" stroke-width="3.600"/>',
   turn: '<path d="M9 27a15.500 15.500 0 1 0 5-14.500M14 4v9h9" stroke-width="6"/>',

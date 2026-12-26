@@ -1,4 +1,5 @@
 /** Draws the island and everyone on it. */
+import { shining, wear } from './belt';
 import { oneName, type NameBox } from './onename';
 import { Gulp } from './gulp';
 import * as THREE from 'three';
@@ -8,7 +9,7 @@ import { calling } from './calling';
 import { GONE, IN_BOAT, ON_GROUND, REACH, isPart, type Player, type World } from '../sim/game';
 import { knotFor, marksOf, turnsOf } from '../sim/knots';
 import { showKnot } from './knots';
-import { BOAT, CAMP, LAMPS, LAVA, MAP, SIZE, clearLine, dist, landHeight, walled, ROPES, TABLES, type LooseKind } from '../sim/island';
+import { BOAT, CAMP, LAMPS, LAVA, MAP, SIZE, clearLine, dist, landHeight, walled, CANNONS, ROPES, TABLES, type LooseKind } from '../sim/island';
 import { MOON_WAY } from './mist';
 import { WAKES } from '../sim/musket';
 import { gunSparks } from './musket';
@@ -22,6 +23,7 @@ import { Clues } from './clues';
 import { Land, shapeOf } from './land';
 import { makeBoat, makeItem, makeLantern, makeProp, makeTotem, showStuck, stuff, thingsReady, type Totem } from './models';
 import { GLOW_MAP, makeSky, uncut } from './sky';
+import { Stands } from './stands';
 import { Gleam, left, lights } from './gleam';
 import { Sea, paintFoam, swell } from './sea';
 import { Creatures } from './creatures';
@@ -57,6 +59,8 @@ import { Flight } from './flight';
 import { nightScene, type Night } from './twists';
 import { SkyTable } from './skytable';
 import { FogHorn } from './foghorn';
+import { CannonScene } from './cannon';
+import { mouthOf } from '../sim/shot';
 import { VaultScene } from './vaults';
 import { BalloonScene } from './balloon';
 import { NooseScene } from './noose';
@@ -241,8 +245,10 @@ export class View {
   /** What the observatory has on its table, on islands that have one. */
   private table?: SkyTable;
   private horn?: FogHorn;
+  cannon?: CannonScene;
   private balloon?: BalloonScene;
   private nooses?: NooseScene;
+  private stands?: Stands;
   /** For stage.ts, which draws the sets behind the menus on the same canvas. */
   get tools() {
     const { renderer, post, moon, ambient, fog, fit } = this;
@@ -507,12 +513,18 @@ export class View {
     if (this.table) this.scene.add(this.table.root);
     this.horn = ROPES.length ? new FogHorn() : undefined;
     if (this.horn) this.scene.add(this.horn.root);
+    this.cannon?.dispose();
+    this.cannon = CANNONS.length ? new CannonScene() : undefined;
+    if (this.cannon) this.scene.add(this.cannon.root, this.cannon.spot);
     this.balloon?.dispose();
     this.balloon = world.out && new BalloonScene(world.out);
     if (this.balloon) this.scene.add(this.balloon.root);
     this.nooses?.dispose();
     this.nooses = new NooseScene(world, landHeight);
     this.scene.add(this.nooses.root);
+    this.stands?.dispose();
+    this.stands = new Stands();
+    this.scene.add(this.stands.root);
     this.red = 0;
     this.eye.begin();
     this.anew(world);
@@ -599,6 +611,12 @@ export class View {
     this.talk = 2.4;
   }
 
+  /** The cannon went off at its mouth. */
+  fired({ x, z }: { x: number; z: number }): void {
+    const gun = CANNONS[0];
+    if (gun) this.cannon?.bang(this.effects.dots, x, mouthOf(gun, 0).y, z);
+  }
+
   bump(amount: number): void {
     this.eye.jolt(amount);
     for (const person of this.people) if (person?.first) person.jar();
@@ -677,6 +695,7 @@ export class View {
         if (this.talkers.has(i) && !this.still) speaking(mood, p, this.levels[i]);
         person.update(this.nooses?.pose(world, maw.pose(p)) ?? maw.pose(p), dt + (this.late[i]?.dt ?? 0), time, mood, this.late[i]?.n ? RESTED : undefined);
         this.nooses?.lift(world, p, person.root, person.handAt, person.root.scale.x, dt, time);
+        this.cannon?.hold(p, person.root, person.handAt, person.root.scale.x, time);
         if (p.role === 'killer' && maw.gone) person.root.visible = false;
       }
       if (p.role === 'killer') gulp.shine(person, !!this.meal, dt, time);
@@ -724,7 +743,7 @@ export class View {
       const whole = this.covers[i].whole(tag.visible && hunts, dt);
       if (hunts && !whole) tag.visible = false;
       const lamp = this.lanterns[i];
-      lamp.visible = person.root.visible && person.lampOut;
+      lamp.visible = person.root.visible && person.lampOut && p.pose < Pose.barrel;
       inFront(lamp, person.first);
       lamp.position.copy(person.handAt);
       lamp.quaternion.copy(person.lampTurn);
@@ -754,7 +773,9 @@ export class View {
     // The next island is built while this one is still in the picture, and it may have neither.
     if (TABLES.length) this.table?.update(world, this.camera, dt, time);
     if (ROPES.length) this.horn?.update(world, this.camera, dt, time);
+    this.cannon?.update(world, me, this.camera.position, this.effects.dots, dt, time);
     this.nooses?.update(world, this.camera.position);
+    this.stands?.update(world, time, this.camera.position);
     if (this.still?.air) this.bare(this.still.idol);
     this.placeLights(world, me, time, dt);
     LIFT.light?.(this);
@@ -1044,6 +1065,7 @@ export class View {
         glow.position.y += 0.55;
       }
     });
+    wear(world, this.people, this.items, this.effects.dots, this.camera, dt, time);
     if (mine) Object.assign(this.was, { food: mine.food, hp: mine.hp, powder: mine.powder, belly: world.belly });
     const n = world.items.findIndex((i) => i.kind === 'totem');
     const idol = world.items[n];
@@ -1211,11 +1233,15 @@ export class View {
     }
     if (this.lent) sparks.push(this.lent);
     sparks.push(...gunSparks(world), ...this.effects.kegs.glare);
+    sparks.push(...this.effects.crackers.glare);
+    const toys = shining(world, time);
+    sparks.push(...toys);
     sparks.push(...finale.lamps(world, time));
     if (this.night?.spark) sparks.push(this.night.spark);
     if (this.vaults) sparks.push(...this.vaults.sparks);
     if (this.table) sparks.push(...this.table.sparks);
     if (this.horn) sparks.push(...this.horn.sparks);
+    if (this.cannon) sparks.push(...this.cannon.sparks);
     if (this.balloon) sparks.push(...this.balloon.sparks);
     // What shines on him, whether or not this machine has a light to spare for it.
     const him = world.players.find((p) => p.role === 'killer');
@@ -1261,6 +1287,7 @@ export class View {
       this.turn += dt * (0.45 + 1.2 * hurry);
       this.glare.push({ x: BOAT.x, y: 4, z: BOAT.z, color: WARM, tight: 0.07, power: calling(this.turn, hurry) * Math.min(1, Math.hypot(BOAT.x - cam.x, BOAT.z - cam.z) / 30) });
     }
+    for (const s of toys) if (s.mist > 0) this.glare.push({ x: s.x, y: s.y, z: s.z, color: s.color, tight: 0.09, power: s.mist });
     // The volcano shows red through the mist from anywhere, to find your way by.
     if (LAVA) this.glare.push({ x: LAVA.x, y: LAVA.y + 3, z: LAVA.z, color: EMBER, tight: 0.07, power: 0.05 * Math.min(1, Math.max(0, (Math.hypot(LAVA.x - cam.x, LAVA.z - cam.z) - 22) / 40)) * (1 + this.red * 0.6 + Math.sin(time * 0.7) * 0.12) });
   }

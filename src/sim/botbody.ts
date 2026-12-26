@@ -10,7 +10,7 @@ import { atSea, clearWalk, shoreOf, upstairs, walkable, type Planner, type Step 
 
 /** `swim`: worth getting wet for. */
 export type Goal = Vec2 & { y?: number; swim?: boolean };
-export type Press = 'tapUse' | 'act' | 'feed' | 'drop' | 'lantern' | 'jump' | 'dive';
+export type Press = 'tapUse' | 'act' | 'feed' | 'drop' | 'lantern' | 'gadget' | 'jump' | 'dive';
 
 /** What a brain wants of its body. Kept until changed, except for presses, which happen once. */
 export interface Orders {

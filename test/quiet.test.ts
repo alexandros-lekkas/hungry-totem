@@ -21,7 +21,7 @@ function card() {
   } as unknown as Mixer;
   const score = new Score(mix);
   const sound: Sound = Object.assign(Object.create(Sound.prototype), {
-    mix, score, ambience: new Ambience(mix), foley: new Foley(mix), bored: new Bored(), gun: { update: () => undefined }, kegs: { update: () => undefined },
+    mix, score, ambience: new Ambience(mix), foley: new Foley(mix), bored: new Bored(), gun: { update: () => undefined }, hives: { update: () => undefined }, crackers: { update: () => undefined }, kegs: { update: () => undefined, cannon: () => undefined },
     stings: [], evening: [], carried: [], needed: new Map(), stale: false, slow: 0, missed: 0, overAt: -1, told: -30, mutterIn: 1e9, hushIn: 0, hidden: -1, inside: [4200, 20, 0.5], bowed: 0, moonIn: 0, left: 0, wasWaiting: false, status: 'up', hp: 3, aboard: 0,
   });
   /** Pictures, sixty a second, and the turns of `idle` in between. */

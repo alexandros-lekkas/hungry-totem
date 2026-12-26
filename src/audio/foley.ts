@@ -14,6 +14,7 @@ import { treads } from '../sim/noise';
 import { nooseOf } from '../sim/noose';
 import { Gait, choose } from './gait';
 import { groundAt, hideKind, hides, wallOf } from './ground';
+import { drowned } from '../sim/crackers';
 import type { Mixer, Playing } from './mixer';
 
 interface Track {
@@ -457,6 +458,8 @@ export class Foley {
   private step(p: Player, { foot, steps, wet }: Track, speed: number, killer: boolean, mine: boolean, world: World, spot: Where): void {
     const { mix } = this;
     const run = clamp((speed - (killer ? KILLER_WALK - 0.7 : WALK - 0.6)) / (killer ? 2.6 : 3.2), 0, 1);
+    // Near firecrackers nobody hears a foot but their own, not even his.
+    if (!mine && drowned(world, p)) return;
     const side = foot ? 1.12 : 0.9;
     const low = p.pose === Pose.low;
     const ground = groundAt(p);

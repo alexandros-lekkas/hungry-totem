@@ -7,13 +7,15 @@ import { atan2, cos, hypot, sin } from './exact';
 import { isAsked } from './deal';
 import type { Quat } from './props';
 import { rise } from './trees';
+import { uses } from './gadgets';
+import { PULL, TURNS, seatOf, theGun } from './shot';
 import { SEA_PACE, SUNK, masked } from './gimmick';
 import { DRAIN, WEARY, carriedBy, type Current } from './current';
 
 export type Role = 'survivor' | 'traitor' | 'killer';
 export type Status = 'up' | 'down' | 'ghost' | 'escaped';
 
-export const Pose = { stand: 0, dive: 1, slide: 2, rise: 3, climb: 4, swim: 5, low: 6, hang: 7, kick: 8, haul: 9 } as const;
+export const Pose = { stand: 0, dive: 1, slide: 2, rise: 3, climb: 4, swim: 5, low: 6, hang: 7, kick: 8, barrel: 11, fly: 12, haul: 9 } as const;
 /** Hanging from an edge or on the way up. */
 export const climbing = (p: { pose: number }) => p.pose === Pose.climb || p.pose === Pose.hang || p.pose === Pose.haul;
 
@@ -38,6 +40,8 @@ export interface Input {
   feed: boolean;
   drop: boolean;
   lantern: boolean;
+  /** R is held down: what is in the pocket (gadgets.ts). */
+  gadget: boolean;
   /** The number of an emote (emotes.ts), only on the tick it was chosen. */
   emote: number;
   /** Their island is built and they see it. */
@@ -46,7 +50,7 @@ export interface Input {
 
 export const idleInput = (yaw = 0): Input => ({
   mx: 0, mz: 0, yaw, pitch: 0, sprint: false, jump: false, use: false, grab: false, first: false,
-  tapUse: false, act: false, feed: false, drop: false, lantern: false, emote: 0, here: false,
+  tapUse: false, act: false, feed: false, drop: false, lantern: false, gadget: false, emote: 0, here: false,
 });
 
 /** Everything movement needs. */
@@ -73,6 +77,8 @@ export interface Mover extends Vec2 {
   carry: number;
   /** How fast you go with what you carry: less than 1 when it is too heavy for one. */
   load?: number;
+  /** The number of the kind from the pocket that is switched on (gadgets.ts), or 0. */
+  using?: number;
   /** What the killer passes for right now (gimmick.ts). */
   guise?: number;
   /** What the totem asks (weight.ts). An answer must not turn the body, or everybody could see which one it was. */
@@ -124,6 +130,11 @@ const KICK_COST = 14;
 const SPENT = -99;
 /** An edge at least this far above the feet is hung from first. */
 const ARMS = 0.8;
+/** Under the umbrella: how fast one sinks and goes, and how hard it brakes. */
+export const SINK = 2.3;
+const GLIDE = 5.6;
+const BRAKE = 85;
+const sails = (p: Mover) => !p.grounded && p.vy <= 0 && uses(p, 'umbrella');
 type Hands = { role: Role; guise?: number };
 /** The killer's own arms. Behind a friend's face he climbs as that friend would, or everybody could see it. */
 const heavy = (p: Hands) => p.role === 'killer' && !masked(p);
@@ -165,6 +176,8 @@ export function topSpeed(p: Mover, sprint: boolean, bloodMoon: boolean): number 
   if (p.carry >= 0) v *= 0.82;
   if (p.carry >= 0 || p.role === 'killer') v *= p.load ?? 1;
   if (p.grip >= 0) v *= 0.7;
+  // Behind an open umbrella nobody runs.
+  if (uses(p, 'umbrella') && p.grounded) v *= 0.72;
   // Nobody runs with a burning fuse at their cheek.
   if (p.fuse > 0) v *= 0.45;
   else if (p.grip === AIMS) v *= 0.55;
@@ -218,6 +231,8 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
     setPose(p, Pose.stand);
     return;
   }
+  if (p.status === 'up' && p.pose === Pose.barrel) return sit(p, dt);
+  if (p.status === 'up' && p.pose === Pose.fly) return soar(p, dt);
   if (p.fuse) burn(p);
   const length = Math.min(1, hypot(input.mx, input.mz));
   const wants = !frozen && p.stun <= 0 && length > 0.05 ? length : 0;
@@ -231,6 +246,7 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
   const free = !frozen && p.stun <= 0 && upright;
 
   if (p.ledge === SPENT && p.grounded) p.ledge = 0;
+  if (sails(p) && (p.pose === Pose.dive || p.pose === Pose.kick)) setPose(p, Pose.stand);
 
   // --- What the body is doing ---
   if (p.pose === Pose.hang && !hang(p, dx * wants, dz * wants, dt)) return;
@@ -254,7 +270,7 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
   const top = steer(p, go, sprinting, facing, bloodMoon, sea);
 
   // --- Which way to face ---
-  const looking = p.face > 0 || p.grip >= 0 || p.grip === AIMS;
+  const looking = p.face > 0 || p.grip >= 0 || p.grip === AIMS || (p.grounded && uses(p, 'umbrella'));
   if (input.first && !flat) p.yaw = p.aim;
   else if (!flat && p.pose !== Pose.kick && (looking || wants)) {
     const want = looking ? p.aim : atan2(dx, dz);
@@ -293,6 +309,37 @@ export function movePlayer(p: Mover, input: Input, dt: number, bloodMoon: boolea
   p.speed = hypot(p.vx, p.vz);
 }
 
+/** In the cannon: its barrel follows the eyes, slowly. */
+function sit(p: Mover, dt: number): void {
+  p.yaw += clamp(angleBetween(p.yaw, p.aim), -TURNS * dt, TURNS * dt);
+  p.vx = p.vy = p.vz = p.speed = p.buffer = 0;
+  p.grounded = true;
+  const g = theGun();
+  if (g) Object.assign(p, seatOf(g, p.yaw));
+}
+
+/** Shot out of it: nothing steers a body up there. The way was found free before (shot.ts). */
+function soar(p: Mover, dt: number): void {
+  const from = p.y;
+  p.vy -= PULL * dt;
+  p.x += p.vx * dt;
+  p.y += p.vy * dt;
+  p.z += p.vz * dt;
+  p.speed = hypot(p.vx, p.vz);
+  p.grounded = false;
+  p.buffer = 0;
+  if (p.vy > 0) return;
+  const floor = floorHeight(p.x, p.z, from, 0.3);
+  if (p.y > floor) return;
+  p.y = floor;
+  p.vx *= 0.34;
+  p.vz *= 0.34;
+  p.vy = 0;
+  p.grounded = true;
+  p.stun = Math.max(p.stun, 0.4);
+  setPose(p, Pose.stand);
+}
+
 /** The fuse burns whatever you do, and the kick pushes you back. */
 function burn(p: Mover): void {
   p.face = Math.max(p.face, 0.3);
@@ -321,7 +368,7 @@ function stance(p: Mover, flat: boolean, upright: boolean, wants: number, dx: nu
 
 /** In the air, with free hands and room ahead. Just before landing, the press is kept for the next jump instead. */
 function mayDive(p: Mover, { dx, dz, wants, radius }: Go): boolean {
-  if (p.grounded || p.coyote > 0 || p.carry >= 0 || p.grip >= 0 || p.stamina <= 8 || p.vy > JUMP) return false;
+  if (p.grounded || p.coyote > 0 || p.carry >= 0 || p.grip >= 0 || p.stamina <= 8 || p.vy > JUMP || uses(p, 'umbrella')) return false;
   const below = p.y - floorHeight(p.x, p.z, p.y, radius);
   return (p.vy > -2 || below > Math.max(0.7, p.vy * -0.13)) && (!wants || open(p, p.x + dx * 0.6, p.z + dz * 0.6, radius, LOW));
 }
@@ -331,6 +378,7 @@ function steer(p: Mover, { dx, dz, wants, radius, dt }: Go, sprinting: boolean, 
   const swimming = p.pose === Pose.swim;
   let top = topSpeed(p, sprinting, bloodMoon) * wants;
   if (swimming) top = p.guise === SUNK ? SEA_PACE * wants : Math.min(top, sprinting ? 3.6 : sea.deep && p.tired ? WEARY : 2.4);
+  else if (sails(p)) top = GLIDE * wants;
   else if (p.pose === Pose.low) top = Math.min(top, p.grounded ? 3 : 5);
   else if (p.pose === Pose.rise) top *= 0.3;
   else if (p.grounded && p.y < -0.35) top = p.guise === SUNK ? SEA_PACE * wants : top * 0.65;
@@ -363,6 +411,7 @@ function steer(p: Mover, { dx, dz, wants, radius, dt }: Go, sprinting: boolean, 
     // Turning round bites harder than setting off, so changes of mind feel crisp.
     let grip = !speeding ? 35 : p.vx * dx + p.vz * dz < 0 ? 40 : 31;
     if (swimming) grip = 8;
+    else if (sails(p)) grip = speeding ? 6 : 1.5;
     else if (!p.grounded) grip *= p.pose === Pose.kick && hypot(p.vx, p.vz) > 3 ? 0.05 : speeding ? 0.3 : 0.15;
     else if (p.stun > 0) grip = 12;
     // Being dragged, your feet hardly hold.
@@ -404,6 +453,8 @@ function travel(p: Mover, { dt, radius, height }: Go, sea: Current): Vec2 | unde
 }
 
 function tire(p: Mover, sprinting: boolean, deep: boolean, dt: number): void {
+  // An energy drink (drink.ts): for now nothing makes them tired.
+  if (uses(p, 'drink')) { p.stamina = Math.min(100, p.stamina + 60 * dt); p.tired = false; p.rest = 0; return; }
   if (sprinting || deep) {
     p.stamina -= ((sprinting ? (p.role === 'killer' ? 12 : 15) : 0) + (deep ? DRAIN : 0)) * dt;
     p.rest = 0;
@@ -796,6 +847,8 @@ function fall(p: Mover, dt: number, radius: number, height: number): void {
     const edge = p.vy <= 0 ? -40 : cut ? 2.5 : 0;
     const next = p.vy - pull * dt;
     p.vy = Math.max(-40, next >= edge ? next : edge - ((edge - next) / pull) * (cut ? RISE : FALL));
+    // The umbrella takes the speed away softly, or a guest who hears of it late would jump.
+    if (sails(p) && p.vy < -SINK) p.vy = Math.min(-SINK, p.vy + BRAKE * dt);
     p.y += p.vy * dt;
     const roof = roofAt(p.x, p.z, from + height - 0.15, radius);
     if (p.y + height > roof - 0.01) {
@@ -853,7 +906,7 @@ function drift(p: Mover, dx: number, dz: number, dt: number): void {
 
 /** People ease apart instead of standing inside each other. Soft, so nobody can plug a doorway. */
 export function jostle(people: Mover[], dt: number): void {
-  const solid = people.filter((p) => p.status === 'up' && p.limp <= 0 && p.hiding < 0 && p.heldBy < 0 && !climbing(p));
+  const solid = people.filter((p) => p.status === 'up' && p.limp <= 0 && p.hiding < 0 && p.heldBy < 0 && !climbing(p) && p.pose < Pose.barrel);
   solid.forEach((a, i) => {
     for (const b of solid.slice(i + 1)) {
       if (Math.abs(a.y - b.y) > 1.4 || a.grip >= PERSON || b.grip >= PERSON) continue;

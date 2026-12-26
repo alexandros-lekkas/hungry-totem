@@ -8,11 +8,13 @@
  * For the same reason use exact.ts for sin, cos and the like. What the land looks like is in terrain.ts and roads.ts,
  * the places in landmarks.ts, the small unnamed ones in nooks.ts.
  */
+import { noStands, placeStands, type PrizeKind } from './prizes';
 import { atan2, clamp, cos, hypot, makeRng, mix, noise, sin, smooth } from './exact';
 import { frame } from './frame';
 import { KINDS, VOLCANO, ring, type Kind } from './landmarks';
 import { OBSERVATORY, type Table } from './observatory';
 import { CARGO, type Rope } from './cargo';
+import type { Gun } from './shot';
 import { NOOKS, type Nook } from './nooks';
 import { Router } from './roads';
 import { BODY, PLANK, STONE, Site, WOOD, addDecor, type Rng } from './site';
@@ -83,6 +85,8 @@ export interface Spot extends Vec2 {
   corner?: Vec2 & { y: number; turn: number };
   /** Upstairs, where something worth the climb lies: which kind of thing, and where. */
   loft?: (Vec2 & { y: number; kind: 'bandage' | 'coconut' })[];
+  /** What only this place has, and where it would like to lie (prizes.ts). Without `y` on the ground. */
+  prize?: Vec2 & { kind: PrizeKind; y: number; turn: number };
   /** The stairs to that floor: top and foot. */
   climbs?: { top: Vec2 & { y: number }; foot: Vec2 & { y: number } }[];
 }
@@ -91,7 +95,7 @@ export type DecorKind =
   | 'palm' | 'tree' | 'jungle' | 'dead' | 'bush' | 'fern' | 'flower' | 'rock' | 'boulder' | 'stump' | 'shroom'
   | 'barrel' | 'locker' | 'tent' | 'lamp' | 'torch' | 'lighthouse' | 'mast' | 'bigtop' | 'tiki' | 'pillar' | 'umbrella'
   | 'lounger' | 'rowboat' | 'wreck' | 'bonfire' | 'trampoline' | 'sign' | 'reeds'
-  | 'suitcase' | 'grave' | 'idol' | 'hammock' | 'cart' | 'arch' | 'plane' | 'rack' | 'dummy' | 'fallen' | 'well' | 'bones' | 'note' | 'perch';
+  | 'suitcase' | 'grave' | 'idol' | 'hammock' | 'cart' | 'arch' | 'plane' | 'rack' | 'dummy' | 'fallen' | 'well' | 'bones' | 'note' | 'perch' | 'stand';
 
 export interface Decor extends Vec2 {
   kind: DecorKind;
@@ -152,6 +156,8 @@ export let LOCKS: Lock[] = [];
 export let TABLES: Table[] = [];
 /** The rope of the horn (cargo.ts), if the ship lies here. */
 export let ROPES: Rope[] = [];
+/** The cannon beside the circus (shot.ts). */
+export let CANNONS: Gun[] = [];
 /** Small paths, besides the roads. */
 export let TRAILS: Vec2[][] = [];
 
@@ -1258,6 +1264,8 @@ function* making(map: number, size: number): Steps {
   LOCKS = [];
   TABLES = [];
   ROPES = [];
+  CANNONS = [];
+  noStands();
   const kinds = yield* layOut(rng);
   yield;
   const nooks = yield* layOutSmall(rng);
@@ -1315,6 +1323,11 @@ function* making(map: number, size: number): Steps {
   SOLIDS = [...SOLIDS.filter((o) => !rough.has(o)), ...fine];
   SHAPES = undefined;
   indexSolids();
+  // The first night's island teaches other things.
+  if (!(map === 89 && size === sizeFor(3))) {
+    placeStands();
+    indexSolids();
+  }
   yield;
   yield* markBlocked();
   yield;

@@ -29,7 +29,7 @@ const [FALL, BOATSIDE] = [14, 20];
 /** Bangs and how far off people jump. */
 const bangs: { x: number; z: number; far: number; at: number }[] = [];
 export function banged(e: GameEvent): void {
-  const far = e.type === 'blast' ? 24 : e.type === 'shot' ? 12 : e.type === 'sound' && e.name === 'boo' ? 6 : 0;
+  const far = e.type === 'blast' ? 24 : e.type === 'shot' ? 12 : e.type === 'sound' && e.name === 'boo' ? 6 : e.type === 'sound' && e.name === 'cymbals' ? 7 : 0;
   if (!far) return;
   const { x, z } = e as { x: number; z: number };
   bangs.push({ x, z, far, at: performance.now() });

@@ -44,7 +44,7 @@ it('voices are made one after the other, whoever speaks now before the rest, and
 
 it('asks for your own voice first and the others last', () => {
   const players = [4, 2, 7].map((look) => ({ look })) as Player[];
-  const list = [...new Set(wanted({ players, killerLook: 'clown', kegs: [] } as unknown as World, players[1]))];
+  const list = [...new Set(wanted({ players, killerLook: 'clown', kegs: [], items: [] } as unknown as World, players[1]))];
   expect(list).toEqual(['throat2', 'clown', 'blast', 'musket', 'throat4', 'throat7']);
 });
 

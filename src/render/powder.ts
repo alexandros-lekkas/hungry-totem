@@ -11,26 +11,26 @@ const { sin, cos, min, random, sqrt } = Math;
 const TAU = Math.PI * 2;
 const AT = new THREE.Vector3();
 
-const FIZZ = look(Shape.line, '#ffd98a', { bright: 1.5, life: [0.14, 0.32], size: [0.008, 0.015], drag: 3, gravity: 8, stretch: 0.35, glow: 1, lit: 0 });
-const WICK = look(Shape.glow, '#ffdf9a', { bright: 1.8, life: [0.05, 0.08], size: [0.2, 0.26], grow: 0.6, glow: 1, lit: 0, haze: 0.4 });
+export const FIZZ = look(Shape.line, '#ffd98a', { bright: 1.5, life: [0.14, 0.32], size: [0.008, 0.015], drag: 3, gravity: 8, stretch: 0.35, glow: 1, lit: 0 });
+export const WICK = look(Shape.glow, '#ffdf9a', { bright: 1.8, life: [0.05, 0.08], size: [0.2, 0.26], grow: 0.6, glow: 1, lit: 0, haze: 0.4 });
 /** The end of a fuse that nobody has lit: a small warm point, from this far. The camera stands some metres behind its player. */
-const EMBERS = look(Shape.glow, '#ffb45e', { bright: 1.5, life: [0.05, 0.08], size: [0.15, 0.17], grow: 0.8, glow: 1, lit: 0, haze: 0.3 });
+export const EMBERS = look(Shape.glow, '#ffb45e', { bright: 1.5, life: [0.05, 0.08], size: [0.15, 0.17], grow: 0.8, glow: 1, lit: 0, haze: 0.3 });
 const GLIMMER = 13;
 /** Red heat round the whole keg, so that nobody takes it for an ordinary one, from any side and from far away. */
 const HEAT = look(Shape.glow, '#ff7a2e', { bright: 1.5, alpha: 0.8, life: [0.05, 0.08], size: [0.9, 1], grow: 0.4, glow: 1, lit: 0, haze: 0.3 });
-const WHIFF = look(Shape.smoke, '#8e9298', { alpha: 0.3, life: [0.6, 1.1], size: [0.06, 0.1], grow: 4, drag: 2, gravity: -0.8, lit: 0.6 });
+export const WHIFF = look(Shape.smoke, '#8e9298', { alpha: 0.3, life: [0.6, 1.1], size: [0.06, 0.1], grow: 4, drag: 2, gravity: -0.8, lit: 0.6 });
 
-const FLASH = look(Shape.glow, '#ffe2a0', { bright: 2.4, life: [0.12, 0.16], size: [4.4, 5], grow: 1.5, glow: 1, lit: 0, haze: 0.2 });
+export const FLASH = look(Shape.glow, '#ffe2a0', { bright: 2.4, life: [0.12, 0.16], size: [4.4, 5], grow: 1.5, glow: 1, lit: 0, haze: 0.2 });
 /** Round balls of fire, bright inside and orange outside, gone before one can look at them. */
-const CORE = look(Shape.puff, '#ffe3a1', { bright: 1.9, life: [0.18, 0.3], size: [0.7, 1], grow: 2, drag: 5, glow: 1, lit: 0, haze: 0.3 });
-const FIRE = look(Shape.puff, '#ff8a2c', { bright: 1.5, life: [0.28, 0.5], size: [0.55, 0.95], grow: 2.2, drag: 5, gravity: -2, glow: 1, lit: 0, haze: 0.4 });
-const SMOKE = look(Shape.smoke, '#6d6f78', { alpha: 0.7, life: [0.5, 1.05], size: [0.45, 0.75], grow: 2.7, drag: 3.6, gravity: -0.7, lit: 0.8 });
-const COLUMN = look(Shape.smoke, '#585c68', { alpha: 0.45, life: [1.3, 2.3], size: [0.6, 1], grow: 2.8, drag: 1.7, gravity: -0.5, lit: 0.6 });
+export const CORE = look(Shape.puff, '#ffe3a1', { bright: 1.9, life: [0.18, 0.3], size: [0.7, 1], grow: 2, drag: 5, glow: 1, lit: 0, haze: 0.3 });
+export const FIRE = look(Shape.puff, '#ff8a2c', { bright: 1.5, life: [0.28, 0.5], size: [0.55, 0.95], grow: 2.2, drag: 5, gravity: -2, glow: 1, lit: 0, haze: 0.4 });
+export const SMOKE = look(Shape.smoke, '#6d6f78', { alpha: 0.7, life: [0.5, 1.05], size: [0.45, 0.75], grow: 2.7, drag: 3.6, gravity: -0.7, lit: 0.8 });
+export const COLUMN = look(Shape.smoke, '#585c68', { alpha: 0.45, life: [1.3, 2.3], size: [0.6, 1], grow: 2.8, drag: 1.7, gravity: -0.5, lit: 0.6 });
 /** What is left of it for a while, for whoever looks from far away. */
-const PALL = look(Shape.smoke, '#8792a3', { alpha: 0.14, life: [5, 8], size: [0.8, 1.6], grow: 3.6, drag: 1.4, gravity: -0.05, lit: 0.6, haze: 0.6 });
+export const PALL = look(Shape.smoke, '#8792a3', { alpha: 0.14, life: [5, 8], size: [0.8, 1.6], grow: 3.6, drag: 1.4, gravity: -0.05, lit: 0.6, haze: 0.6 });
 const SHOCK = look(Shape.ring, '#ffe6bd', { alpha: 0.5, life: [0.3, 0.34], size: [0.8, 0.9], grow: 8, glow: 0.7, lit: 0 });
 const DUST = look(Shape.puff, '#9d8f80', { alpha: 0.5, life: [0.6, 1.2], size: [0.3, 0.5], grow: 3, drag: 3, gravity: -0.2 });
-const SPIT = look(Shape.line, '#ffc65c', { bright: 1.6, life: [0.35, 0.9], size: [0.02, 0.04], drag: 1.6, gravity: 9, stretch: 0.22, glow: 1, lit: 0 });
+export const SPIT = look(Shape.line, '#ffc65c', { bright: 1.6, life: [0.35, 0.9], size: [0.02, 0.04], drag: 1.6, gravity: 9, stretch: 0.22, glow: 1, lit: 0 });
 const EMBER = look(Shape.glow, '#ff9a3c', { bright: 1.6, life: [1, 2.2], size: [0.05, 0.09], grow: 0.3, drag: 1.4, gravity: 2.2, glow: 1, lit: 0 });
 const STAVE = look(Shape.chip, '#8a3a2c', { life: [1, 1.8], size: [0.09, 0.17], gravity: 15, drag: 0.5, spin: 12 });
 const MANY = PLAIN ? 0.5 : 1;

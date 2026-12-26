@@ -9,7 +9,7 @@ const TAP = 250;
 /** Gamepad buttons, by the key they stand for. Numbers are the standard layout: 0 is the bottom button, 7 the right trigger. */
 const PAD: [button: number, key: string][] = [
   [0, 'Space'], [1, 'KeyG'], [2, 'KeyE'], [3, 'KeyF'], [4, 'KeyQ'], [6, 'Grab'], [5, 'Click'], [7, 'Click'],
-  [10, 'ShiftLeft'], [11, 'KeyV'], [12, 'KeyL'], [13, 'KeyB'], [8, 'Tab'], [9, 'Escape'],
+  [10, 'ShiftLeft'], [11, 'KeyV'], [12, 'KeyL'], [13, 'KeyB'], [15, 'KeyR'], [8, 'Tab'], [9, 'Escape'],
 ];
 /** Nothing until the stick has really moved, then a gentle start. */
 const bend = (x: number, y: number) => {
@@ -71,6 +71,8 @@ export class Controls {
   /** The emote wheel (emotes.ts) takes the mouse while it is open, and leaves the number it chose here. */
   wheel?: { readonly open: boolean; steer(dx: number, dy: number): void; aim(x: number, y: number): void };
   emote = 0;
+  /** Something is in the pocket: R uses it. With an empty one it hits, as ever. */
+  pocketed = false;
 
   constructor(private canvas: HTMLCanvasElement, private onLock: (locked: boolean) => void) {
     addEventListener('keydown', (e) => {
@@ -360,7 +362,8 @@ export class Controls {
       input.feed = tapped('KeyF');
       input.drop = tapped('KeyG');
       input.lantern = tapped('KeyL');
-      input.act = (tapped('Click') || tapped('KeyR')) && !this.wheel?.open;
+      input.act = (tapped('Click') || (tapped('KeyR') && !this.pocketed)) && !this.wheel?.open;
+      input.gadget = this.pocketed && !this.wheel?.open && (on('KeyR') || tapped('KeyR'));
       for (let n = 1; n < 10; n++) if (tapped(`Digit${n}`)) input.emote = n;
       input.emote ||= this.emote;
       input.grab = on('Grab', 'KeyQ') || (this.sighted && this.armed);

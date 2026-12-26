@@ -8,14 +8,17 @@ import { hideKind } from './audio/ground';
 import { Mixer, type Playing } from './audio/mixer';
 import { Score } from './audio/score';
 import { TWISTS } from './audio/nights';
+import { isGadget } from './sim/gadgets';
 import { say } from './audio/throats';
 import { GESTURE } from './audio/foley';
 import type { Made } from './audio/worker';
 import { IN_BOAT, ON_GROUND, isPart, type GameEvent, type Player, type SoundName, type World } from './sim/game';
-import { BOAT, LOCKS, clamp, dist, type Vec2 } from './sim/island';
+import { BOAT, CANNONS, LOCKS, clamp, dist, landHeight, type Vec2 } from './sim/island';
 import { bellAt, worksAt, gateAt, inVain } from './sim/vaults';
 import { BELLS } from './sim/vaulthouse';
 import { PLAIN } from './render/quality';
+import { CrackerSound } from './audio/crackers';
+import { HiveSound } from './audio/hive';
 import { GunSound } from './audio/musket';
 import { KegSound } from './audio/powder';
 import { SpringSound } from './audio/spring';
@@ -65,7 +68,7 @@ const throat = (look: number) => `throat${((look % 8) + 8) % 8}`;
 /** What tonight needs beside the usual, in the order to make it: your own voice, his things and the night's, and then the others' voices. */
 export const wanted = (world: World, me: Player): string[] => {
   const twist = tonightOf(world);
-  return [throat(me.look), world.killerLook, ...('guise' in me ? ['gimmick'] : []), ...(twist?.name === 'chaos' ? ['chaos', 'airdrop', 'beast'] : twist ? [twist.name === 'drop' ? 'airdrop' : twist.name] : []), ...(world.kegs ? ['blast'] : []), 'musket', ...world.players.map((p) => throat(p.look))];
+  return [throat(me.look), world.killerLook, ...('guise' in me ? ['gimmick'] : []), ...(twist?.name === 'chaos' ? ['chaos', 'airdrop', 'beast'] : twist ? [twist.name === 'drop' ? 'airdrop' : twist.name] : []), ...(world.kegs || CANNONS.length ? ['blast'] : []), ...world.items.filter(isGadget).map((i) => i.kind), 'musket', ...world.players.map((p) => throat(p.look))];
 };
 const offlineClock = (ctx?: BaseAudioContext) => ctx instanceof OfflineAudioContext;
 
@@ -673,7 +676,8 @@ export class Sound {
         if (this.blows > 8 && this.blows % 3 === 0) mix.play('chain', { at, wait: 0.05 });
         break;
       // The fuse, the bang and the rod follow what is seen (audio/musket.ts).
-      case 'fuse': case 'ram': break;
+      case 'fuse': case 'ram': case 'crackers': break;
+      case 'cannon': this.kegs.bang(mix, me, { type: 'blast', x: e.x, y: landHeight(e.x, e.z) + 2, z: e.z }); break;
       case 'empty': case 'loaded': mix.play('musket-click', spot); break;
       case 'install': mix.play('install', { at: BOAT }); break;
       case 'down': mix.play('wail', { ...spot, rate: 0.9 + (who.look % 8) * 0.03 }); break;
@@ -816,6 +820,8 @@ export class Sound {
   }
 
   private gun = new GunSound();
+  private hives = new HiveSound();
+  private crackers = new CrackerSound();
   private kegs = new KegSound();
   private spring = new SpringSound();
 
@@ -823,7 +829,10 @@ export class Sound {
   private moments(dt: number, world: World, me: Player): void {
     const mix = this.mix!;
     this.gun.update(mix, world, me);
+    this.hives.update(mix, world, me, dt);
+    this.crackers.update(mix, world, me, dt);
     if (world.kegs) this.kegs.update(mix, world, dt);
+    this.kegs.cannon(mix, world, dt);
     if (world.vaults && world.phase === 'play') this.spring.update(mix, world, me);
     if (this.wasWaiting && world.phase === 'play' && world.killerWait <= 0) { this.wasWaiting = false; this.sting('loosed'); }
     if (me.hp < this.hp && me.status === 'up' && this.status === 'up') this.sting('hurt', 0.6); // After the hole that the blow cuts, or nobody hears it.

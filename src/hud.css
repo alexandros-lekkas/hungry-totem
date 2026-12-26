@@ -55,7 +55,7 @@
 .told #tip, .engaged :is(#tip, #news) { display: none; }
 .teaching :is(#trick, #state) { visibility: hidden; }
 /* While you choose an emote or an answer to the totem there is only that. */
-body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #marks, #trick, #bag, #hearts), #hud:has(#bargain .offer:not([hidden])) :is(#goal, #crew, #state, #news, #foot, #signs, #marks, #trick, #bag, #prowl) { visibility: hidden; }
+body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #marks, #trick, #bag, #pocket, #hearts), #hud:has(#bargain .offer:not([hidden])) :is(#goal, #crew, #state, #news, #foot, #signs, #marks, #trick, #bag, #prowl) { visibility: hidden; }
 #hud:has(#bargain .offer:not([hidden])) #chart { opacity: 0; }
 .slot.carried > img { filter: drop-shadow(0 0 1.5px var(--ui-edge)) drop-shadow(0 0 7px var(--ui-lamp)); }
 .slot > b, .face > b { position: absolute; right: -2px; bottom: -2px; width: var(--sign-badge); height: var(--sign-badge); padding: 4px; border-radius: 50%; background: var(--ui-moss); color: var(--ui-ink); box-shadow: var(--sign-soft); }
@@ -163,7 +163,7 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 .wasd { display: grid; grid-template-columns: repeat(3, 38px); gap: 3px 5px; }
 .wasd kbd:first-child { grid-column: 2; }
 .wasd kbd:nth-child(2) { grid-column: 1; }
-#status { position: absolute; left: var(--edge); bottom: max(22px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, auto); align-items: center; gap: 9px 10px; }
+#status { position: absolute; left: var(--edge); bottom: max(22px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(4, auto); align-items: center; gap: 9px 10px; }
 #hearts, #bag { display: flex; gap: 3px; }
 #hearts { transition: opacity 0.7s; }
 /* They keep their place until they are gone, or the breath below would slide up over them. */
@@ -179,6 +179,14 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 /* What it is thrown with, until you know. */
 #hud #status #bag kbd { align-self: flex-end; min-width: 32px; height: 33px; margin: 0 6px -4px -12px; padding: 0 6px 4px; font-size: 17px; border-image-width: 14px 13px 16px 13px; z-index: 1; }
 #bag svg + .sheeted { margin-left: -4px; }
+/* The one pocket. */
+#pocket { position: relative; }
+#pocket:empty { display: none; }
+#pocket b { position: absolute; right: -10px; top: -10px; width: 28px; height: 28px; }
+#pocket b > * { display: block; width: 100%; height: 100%; }
+#pocket > :is(img, svg) { width: var(--sign-mark); height: var(--sign-mark); filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 3px 4px #0009); }
+#pocket.on > :is(img, svg) { filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 5px var(--ui-lamp)); }
+#hud #status #pocket kbd { position: absolute; left: 60%; top: 52%; min-width: 32px; height: 33px; margin: 0; padding: 0 6px 4px; font-size: 17px; border-image-width: 14px 13px 16px 13px; }
 #trick { position: relative; transition: opacity 0.6s; }
 #trick.lit { opacity: 1; }
 /* Comes last: a sign that hangs on something hides it, lit or not. */
@@ -281,7 +289,7 @@ body:not(.fingers) #hearts.dead img:not([src*=none]) { padding: 4px; }
 .fingers #trick { display: none; }
 .fingers #hud[data-state=ghost] #thumbs .act { --s: calc(136 * var(--u)); }
 /* The button that throws them has their picture. */
-.fingers #bag { display: none; }
+.fingers :is(#bag, #pocket) { display: none; }
 .fingers #goal.many { gap: 3px; }
 .fingers #goal.many .slot { width: 38px; height: 38px; }
 /* Under the light and pause buttons. */

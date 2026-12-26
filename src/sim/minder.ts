@@ -17,6 +17,8 @@ export function calm(world: World, p: Player, since: number, input: Input): Inpu
   }
   // The totem asks its owner. Eating and picking up are the same keys as yes and no.
   if (isAsked(p.deal)) input.feed = input.tapUse = false;
+  // So is what they have in the pocket.
+  input.gadget = false;
   // Letting go of a part, or throwing it, is for its owner to decide.
   if (held && (isPart(held) || held.kind === 'totem' || held.kind === 'musket')) input.drop = input.act = false;
   // A blow or a throw at a friend, a whisper, a part torn out of the boat.

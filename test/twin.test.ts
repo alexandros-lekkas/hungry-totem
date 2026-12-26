@@ -140,7 +140,7 @@ it('what a save leaves out is only luck and the physics engine', () => {
     for (const [key, v] of Object.entries(o)) if (typeof v === 'function') left.push(`${name}.${key}`);
   }
   // Something new here? A save forgets it. Keep it in plain fields, or make sure that forgetting it does no harm.
-  expect(left.sort()).toEqual(['.rng', '.turns', 'story.rng', 'twists.dice', 'vaults.dice']);
+  expect(left.sort()).toEqual(['.rng', '.turns', 'gadgets.use', 'story.rng', 'twists.dice', 'vaults.dice']);
   // `where` and `put` look after `calm`, `still` and the bodies. The rest is made again from the world.
   expect(Object.keys(game.physics).sort()).toEqual(['calm', 'dolls', 'items', 'kinds', 'long', 'people', 'players', 'props', 'shutters', 'still', 'stir', 'tied', 'world']);
   game.physics.free();

@@ -3,6 +3,7 @@
  * pays for them otherwise: `sound.need('musket')` has them made in the background, about a tenth of a second of work each.
  */
 import type { Recipe } from './bank';
+import { PRIZES, SAYS } from './prizes';
 import { between, blank, blend, drive, filter, hiss, level, line, mix, pink, pluck, saw, shape, specks, strike, swell, tone, type Rng, type Vowel, type Wave } from './dsp';
 import { CAN, CRATE, KEG, TIN, band, bubble, creak, higher, jitter, leaves, puff, thump, voiced } from './stuff';
 
@@ -20,6 +21,7 @@ const beak = (rng: Rng, seconds: number, from: number, to: number, vowel: Vowel)
 
 /** By what they belong to. A name before the first dash is what `need` takes. */
 export const NIGHTS: Record<string, Recipe> = {
+  ...PRIZES,
   // --- The musket: click, hiss, and then everybody on the island knows ---
   'musket-click': { lufs: -26, takes: 3, near: 3, far: 26, make: (rng) => blend(0.4, [strike(jitter(rng, higher(TIN, 0.7)), 0.16, 0.0003), 0, 0.9], [strike(jitter(rng, [[620, 1, 0.05], [1480, 0.7, 0.04]]), 0.12, 0.0004), 0.07, 0.9], [strike(jitter(rng, higher(CAN, 2)), 0.2, 0.0005), 0.07, 0.3]) },
   'musket-hiss': { lufs: -23, near: 5, far: 36, make: (rng) => {
@@ -352,6 +354,7 @@ export const NIGHTS: Record<string, Recipe> = {
 
 /** What the rules call the sounds of the twists, and what they are here. */
 export const TWISTS: Record<string, string> = {
+  ...SAYS,
   plane: 'airdrop-plane', landing: 'airdrop-land', beep: 'airdrop-beep', shove: 'rowboat-push', launch: 'rowboat-launch', oar: 'rowboat-oar',
   snore: 'beast-snore', wake: 'beast-wake', roar: 'beast-roar', gallop: 'beast-step', chew: 'beast-chew', burst: 'parrots-burst',
   burner: 'balloon-burner', radio: 'balloon-radio', answer: 'balloon-answer', land: 'balloon-land', rip: 'balloon-rip', lift: 'balloon-lift', flare: 'balloon-flare', jolt: 'chaos-jolt',
