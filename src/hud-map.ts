@@ -6,7 +6,8 @@ import { roughly } from './sim/duel';
 import { twistOf } from './sim/twists';
 import { spotOf } from './sim/twists/rowboat';
 import { basketAt } from './sim/balloon';
-import { GONE, ON_GROUND, isPart, type Player, type World } from './sim/game';
+import { GONE, isPart, type Player, type World } from './sim/game';
+import { onRedMap } from './sim/gimmick';
 import { burns, shown } from './sim/observatory';
 import { shut } from './sim/vaults';
 import { BOAT, DECOR, DOCK, EDGE, GRID, HEIGHTS, LOCKS, PLACES, ROADS, TABLES, clamp, dist, noise, pavedAt, type Place, type Vec2 } from './sim/island';
@@ -387,7 +388,7 @@ export function drawMap(
   lockSigns(world).forEach((l, i) => spot(`lock${i}`, l.name, l.at, goal, l.must));
   // What I saw fall is remembered, on the big map only.
   if (big && !world.bloodMoon) for (const id of fell) spot(`i${id}`, world.items[id].kind, world.items[id], goal, true);
-  if (world.bloodMoon) for (const i of world.items) if (isPart(i) && i.holder === ON_GROUND && i.lost <= 0) spot(`i${i.id}`, i.kind, i, goal, true);
+  if (world.bloodMoon) for (const i of onRedMap(world)) spot(`i${i.id}`, i.kind, i, goal, true);
   if (world.out && !world.out.left) world.out.comes ? spot('balloon', 'balloon', basketAt(world.out, world.time), big ? exit : goal, true) : spot('radio', 'radio', world.out.radio, big ? exit : goal, true);
   const { twist } = world;
   const crate = twistOf(world, 'drop');

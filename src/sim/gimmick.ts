@@ -327,11 +327,16 @@ const withThing = (eyes: World, real: World): World => {
 };
 const lent = (k: Player): Player => ({ ...k, role: 'survivor', look: k.guise!, name: '', lantern: true, load: 1 });
 const gone = (k: Player): Player => ({ ...k, x: 1e4, z: 1e4, status: 'ghost', guise: UNSEEN });
+/** What the red moon puts on the map: every part that lies about, and him as one for as long as he has a light. Or the one light without a pin would be his. */
+export function onRedMap(world: World & { lure?: Item; pinned?: boolean }): Item[] {
+  const lie = world.items.filter((i) => isPart(i) && i.holder === ON_GROUND && i.lost <= 0);
+  return world.pinned && world.lure && isPart(world.lure) ? [...lie, world.lure] : lie;
+}
 /**
  * The match as one browser may show it: to the eyes, to the ears, and to everything that warns of the killer.
  * Whoever is dead, or him himself, or everybody at the end, sees what is true. From the balloon one can still point at him, so up there one sees what the living see.
  */
-export function asSeen(world: World, me: number): { eyes: World; ears: World; signs: World & { lure?: Item } } {
+export function asSeen(world: World, me: number): { eyes: World; ears: World; signs: World & { lure?: Item; pinned?: boolean } } {
   const k = world.players.find((p) => p.role === 'killer');
   const mine = world.players[me];
   // Somebody still loads: he does not find them standing there.
@@ -349,7 +354,7 @@ export function asSeen(world: World, me: number): { eyes: World; ears: World; si
   // Animals still know. That is the sign.
   if (k.guise === UNSEEN) return { eyes: as({ ...k, status: 'escaped' }), ears: signs, signs };
   // The signs know of the thing, or it would be the one part without a key over it.
-  if (posing(k)) return { eyes: withThing(as({ ...k, status: 'escaped' }), world), ears: signs, signs: { ...signs, lure: decoyOf(world) } };
+  if (posing(k)) return { eyes: withThing(as({ ...k, status: 'escaped' }), world), ears: signs, signs: { ...signs, lure: decoyOf(world), pinned: !isOneTooMany(world) } };
   const twin = as(lent(k));
   return { eyes: twin, ears: twin, signs };
 }

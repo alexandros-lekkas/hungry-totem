@@ -1,9 +1,9 @@
 /** The Junkman squats down and lies there as a part they still need (src/sim/gimmick.ts, docs in the plan beside the patch). */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { packFrame, packInfo, unpackFrame } from '../src/net/wire';
-import { AGAIN, Claws, HEAVES, HIMSELF, POSED, STIFF, STIFF_PACE, STOPS, STRETCH, THINGS, asSeen, decoyOf, inLeap, isOneTooMany, lightOf, posing, watched } from '../src/sim/gimmick';
+import { AGAIN, Claws, HEAVES, HIMSELF, POSED, STIFF, STIFF_PACE, STOPS, STRETCH, THINGS, asSeen, decoyOf, inLeap, isOneTooMany, lightOf, onRedMap, posing, watched } from '../src/sim/gimmick';
 import { Bots } from '../src/sim/bots';
-import { Game, IN_BOAT, ON_GROUND, TICK, idleInput, type Item } from '../src/sim/game';
+import { Game, IN_BOAT, ON_GROUND, TICK, idleInput, isPart, type Item } from '../src/sim/game';
 import { TIED } from '../src/sim/knots';
 import { landHeight } from '../src/sim/island';
 import { mainOffer, refusal, seeming } from '../src/sim/offer';
@@ -172,6 +172,20 @@ describe('the Junkman', () => {
     expect(a.x).toBeLessThan(k.x - 0.8);
     expect(a.z).toBeCloseTo(side, 2);
     expect([k.x, k.z]).toEqual([from.x, from.z]);
+    g.physics.free();
+  });
+
+  it('has a pin under the red moon like every part, for as long as he has a light', () => {
+    const { g, w } = lying();
+    const { kind } = decoyOf(w)!;
+    const lie = w.items.filter((i) => isPart(i) && i.holder === ON_GROUND && i.lost <= 0).length;
+    const pins = () => onRedMap(asSeen(w, 1).signs);
+    expect([pins().length, pins().at(-1)]).toEqual([lie + 1, decoyOf(w)]);
+    // Not to himself, and the real one is still there.
+    expect(onRedMap(asSeen(w, 0).signs).length).toBe(lie);
+    expect(pins().filter((i) => i.kind === kind).length).toBe(2);
+    for (const i of w.items) if (i.kind === kind) i.holder = 2;
+    expect(pins().some((i) => i.kind === kind)).toBe(false);
     g.physics.free();
   });
 
