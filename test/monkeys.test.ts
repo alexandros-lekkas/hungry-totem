@@ -15,8 +15,9 @@ const NIGHTS: Night[] = Array.from({ length: 30 }, (_, i) => ({ seed: i + 1, pla
 
 // Half a minute a night: only in `npm run test:long`.
 it.skipIf(!LONG).each(NIGHTS)('nothing impossible happens in night $seed, with $players people and $twist', (night) => {
-  const { truths, reached } = new Monkeys(night).play();
+  const { truths, reached, game } = new Monkeys(night).play();
   expect(Object.fromEntries(truths.broken)).toEqual({});
   // Or they stand about, and all of this says nothing. A short match of three has few ways to walk.
   expect(reached.get('got there')).toBeGreaterThan(3);
+  if (game.world.killerLook === 'junkman') expect(reached.get('saved as a part')).toBeGreaterThan(2);
 });

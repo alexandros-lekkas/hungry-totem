@@ -8,6 +8,7 @@ import { Bots } from '../src/sim/bots';
 import { Body, angleTo } from '../src/sim/botbody';
 import { BOAT_REACH, Game, IN_BOAT, ON_GROUND, TICK, idleInput, isFood, isJammed, isLocked, isPart, type GameEvent, type Input, type Item, type Player } from '../src/sim/game';
 import { BOAT, CAMP, HIDING_SPOTS, LOCKS, PLACES, SOLIDS, buildIsland, dist, floorHeight, inlandAt, isBlocked, landHeight, makeRng, pushOut, setMovable, sizeFor, withLock, type Vec2 } from '../src/sim/island';
+import { posing } from '../src/sim/gimmick';
 import { gunOf } from '../src/sim/musket';
 import { PERSON, Pose, heightOf, movePlayer, radiusOf } from '../src/sim/move';
 import { Physics } from '../src/sim/physics';
@@ -45,6 +46,8 @@ export class Monkeys {
   private now: Input[][] = [];
   private post: { keys: Input[]; until: number }[] = [];
   private twinning = false;
+  /** The Junkman: how often he lay down as a part, for how many ticks he has lain there now, and how often that was saved. */
+  private lay = { times: 0, ticks: 0, saved: 0 };
 
   constructor(readonly night: Night) {
     const { seed, players: n, twist, kegs, fitted = 0 } = night;
@@ -56,7 +59,7 @@ export class Monkeys {
     const seats = Array.from({ length: n }, (_, i) => ({ name: `P${i}`, bot: !!night.friends && i > 1, look: i, wants: i === 0 ? 'killer' as const : 'survivor' as const }));
     this.game = new Game(seats, seed, map, makeRng(seed + 5), undefined, twist);
     if (kegs) this.game.powder.lay();
-    Object.assign(this.game.world, { killerLook: (['fisherman', 'clown', 'hermit'] as const)[Math.floor(seed / 2) % 3] });
+    Object.assign(this.game.world, { killerLook: (['fisherman', 'clown', 'hermit', 'junkman'] as const)[Math.floor(seed / 2) % 4] });
     for (const p of this.game.world.players) p.here = true;
     this.game.parts.slice(0, fitted).forEach((i) => {
       this.game.physics.takeItem(i.id);
@@ -94,6 +97,12 @@ export class Monkeys {
         this.doing[p.id] = undefined;
       }
       this.tick();
+      // He has lain there for a second: most of what he remembers matters now.
+      if (this.lay.ticks === 60 && this.lay.saved < 6) {
+        this.lay.saved++;
+        this.twin();
+        this.mark('saved as a part');
+      }
     }
     if (night.out && this.game.world.phase !== 'over') this.home();
     this.game.physics.free();
@@ -124,6 +133,14 @@ export class Monkeys {
     this.mark(`home after ${Math.ceil((w.time - from) / 300) * 5} min`);
   }
 
+  /** The Junkman lies down as soon as he may, and there he stays for half a second, three or seven. By chance alone he hardly ever would. */
+  private lieDown(p: Player, input: Input): void {
+    const w = this.game.world;
+    if (w.killerLook !== 'junkman' || w.phase !== 'play') return;
+    if (!posing(p)) input.feed ||= p.trick <= 0 && Math.round(w.time / TICK) % 40 === 0;
+    else if (this.lay.ticks < [30, 200, 420][this.lay.times % 3]) Object.assign(input, { mx: 0, mz: 0, jump: false, act: false, feed: false, use: false, tapUse: false, grab: false, drop: false });
+  }
+
   private mark(k: string): void { this.reached.set(k, (this.reached.get(k) ?? 0) + 1); }
 
   private tick(): GameEvent[] {
@@ -131,6 +148,7 @@ export class Monkeys {
     this.now = game.world.players.map((p) => {
       const { aim } = p;
       const input = { ...(p.bot ? this.bots.think(p) : this.keys(p)) };
+      if (p.role === 'killer' && !p.bot) this.lieDown(p, input);
       // Only keys turn a head, and these may still be on their way.
       p.aim = aim;
       // One in three plays from afar on a bad line: nothing for a moment, and then all of it at once.
@@ -146,6 +164,8 @@ export class Monkeys {
     for (const e of events) this.bots.hear(e);
     this.truths.check(game);
     this.look(events);
+    if (!game.world.players.some(posing)) this.lay.ticks = 0;
+    else if (!this.lay.ticks++) this.lay.times++;
     return events;
   }
 
