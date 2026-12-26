@@ -5,8 +5,8 @@
 import { ON_GROUND, TICK, idleInput, type Game, type Input, type Player } from './game';
 import { clamp, dist, landHeight, storey, type Vec2 } from './island';
 import { carriedBy, currentAt } from './current';
-import { PERSON, Pose, angleBetween, climbing, heightOf, radiusOf } from './move';
-import { atSea, clearWalk, shoreOf, upstairs, walkable, type Planner, type Step } from './path';
+import { PERSON, Pose, angleBetween, armsOf, climbing, movePlayer, heightOf, radiusOf } from './move';
+import { atSea, clearWalk, open, raised, shoreOf, upstairs, walkable, type Planner, type Step } from './path';
 
 /** `swim`: worth getting wet for. */
 export type Goal = Vec2 & { y?: number; swim?: boolean };
@@ -54,7 +54,13 @@ export class Body {
   private next?: Vec2;
   private nextTime = 0;
   /** Straight at this wall and up it. */
-  private wall?: { to: Vec2 & { y: number }; until: number };
+  private wall?: { from: Vec2; to: Vec2 & { y: number }; until: number };
+  /** Where it stood in vain below an edge, and until when it looks for another way. */
+  private missed: (Vec2 & { until: number })[] = [];
+  /** Looked for a way up there, and there is none. */
+  stuck = false;
+  /** No way up was found: the next one is looked for the plain way, which at least brings him near. */
+  private plain = false;
   private leap?: { before: Vec2; middle: Vec2; to: Vec2; until: number };
   private noLeap = 0;
   private mark: Vec2;
@@ -68,6 +74,8 @@ export class Body {
   private airborne = 0;
   /** Searches in a row that found no way. */
   private fails = 0;
+  /** The way it has only leads to the foot of the house. */
+  private rough = false;
   private off?: Vec2 & { until: number };
   private lay = false;
   /** Something out at sea, where to go in for it, and whether it is in the water already. */
@@ -93,7 +101,7 @@ export class Body {
 
   /** Up to somebody who stands higher than a jump. */
   scale(to: Vec2 & { y: number }): void {
-    if (!this.wall && this.p.grounded) this.wall = { to: { x: to.x, y: to.y, z: to.z }, until: this.now + 1.6 };
+    if (!this.wall && this.p.grounded) this.wall = { from: { x: this.p.x, z: this.p.z }, to: { x: to.x, y: to.y, z: to.z }, until: this.now + 1.6 };
   }
 
   arrived(): boolean {
@@ -142,7 +150,7 @@ export class Body {
     }
     input.mx = Math.sin(this.way) * push;
     input.mz = Math.cos(this.way) * push;
-    input.sprint = o.run && push > 0;
+    input.sprint = o.run && push > 0 && !(this.path[this.at + 2]?.climb || this.path[this.at + 1]?.climb);
     this.look(input, push > 0, heading);
     this.buttons(input, free);
     if (this.wall && this.haul(input, free)) return input;
@@ -154,19 +162,53 @@ export class Body {
     return input;
   }
 
-  /** Runs at the wall, jumps as he touches it and holds on. The arms do the rest (move.ts). */
-  private haul(input: Input, free: boolean): boolean {
-    const { p, now } = this;
-    const { to, until } = this.wall!;
-    if (!free || (p.grounded && p.y > to.y - 0.9) || (now > until && !climbing(p))) {
-      this.wall = undefined;
-      return false;
-    }
-    this.way = angleTo(p, to);
+  private pull(input: Input): void {
     input.mx = Math.sin(this.way);
     input.mz = Math.cos(this.way);
     input.sprint = false;
-    input.jump = p.grounded ? !this.pressed && p.speed < 1.2 && now > until - 1.45 : p.vy > 0;
+  }
+
+  private ghost?: { p: Player; from: Vec2; t: number; held?: number };
+  /** The same on a body that is not there, moved by the very rules of the game: does that edge hold? */
+  private grip = (foot: Vec2 & { y: number }, to: Vec2 & { y: number }, ticks: number): boolean | undefined => {
+    if (!this.ghost || this.ghost.from !== foot) {
+      this.ghost = { from: foot, t: 0, p: { ...this.p, x: foot.x, y: foot.y, z: foot.z, vx: 0, vy: 0, vz: 0, speed: 0, stun: 0, pose: Pose.stand, poseTime: 0, grounded: true, jumpHeld: false, buffer: 0, ledge: 0, limp: 0, hiding: -1, heldBy: -1 } };
+    }
+    const g = this.ghost;
+    for (; ticks > 0; ticks--, g.t++) {
+      const { p } = g;
+      const input = idleInput(angleTo(p, to));
+      input.mx = Math.sin(input.yaw);
+      input.mz = Math.cos(input.yaw);
+      input.jump = p.grounded ? g.t > 6 && !p.jumpHeld : p.vy > 0;
+      movePlayer(p, input, TICK, false, false);
+      if (p.grounded && p.y > to.y - (to.y - foot.y > 1 ? 0.9 : 0.25)) return true;
+      if (climbing(p)) g.held = Math.max(110, g.t + 20);
+      if (g.t > (g.held ?? 45)) return false;
+      if (dist(p, foot) > 2.5) return false;
+    }
+    return undefined;
+  };
+
+  /** Runs at the wall, jumps as he touches it and holds on. The arms do the rest (move.ts). */
+  private haul(input: Input, free: boolean): boolean {
+    const { p, now } = this;
+    const { from, to } = this.wall!;
+    // Pulling himself up takes as long as it takes.
+    if (climbing(p)) this.wall!.until = Math.max(this.wall!.until, now + 0.35);
+    const { until } = this.wall!;
+    const up = p.grounded && p.y > to.y - (to.y - p.y > 1 ? 0.9 : 0.25);
+    if (!free || up || (now > until && !climbing(p))) {
+      this.wall = undefined;
+      if (!up && free) {
+        this.path = [];
+        this.missed.push({ ...from, until: now + 20 });
+      }
+      return false;
+    }
+    this.way = angleTo(p, to);
+    this.pull(input);
+    input.jump = p.grounded ? !this.pressed && (p.speed < 1.2 || now > until - 1.35) && now > until - 1.5 : p.vy > 0;
     this.pressed = input.jump;
     return true;
   }
@@ -174,6 +216,7 @@ export class Body {
   /** The point to walk at right now, or nothing when there. */
   private steer(): Vec2 | undefined {
     const { p, orders: o, now } = this;
+    if (this.wall) return this.wall.to;
     if (!o.to) return undefined;
     if (this.leap) return this.vault();
     if (this.arrived()) return undefined;
@@ -216,14 +259,15 @@ export class Body {
       return to;
     }
     if (p.pose === Pose.swim && d < 20 && clearWalk(p, to)) return to;
-    const astray = this.path.length > 0 && dist(p, this.path[this.at]) > 4;
-    const stale = !this.path.length || astray || dist(this.pathTo, to) > 1.5 + d * 0.12 || (this.trouble > 1 && now - this.pathTime > 1) || (d > 25 && o.round !== undefined && o.round !== this.pathRound);
-    if (stale && !this.planner.busy(p.id) && now - this.askTime > (o.panic ? 0.25 : 0.5)) this.ask(to);
-    if (!this.path.length) return !above && clearWalk(p, to) ? to : this.getOff();
+    const on = this.path[this.at];
+    const astray = !!on && (dist(p, on) > 4 || (p.grounded && on.y !== undefined && on.y - p.y > 1));
+    const stale = !this.path.length || this.rough || astray || dist(this.pathTo, to) > 1.5 + d * 0.12 || (this.trouble > 1 && now - this.pathTime > 1) || (d > 25 && o.round !== undefined && o.round !== this.pathRound);
+    if (stale && (p.grounded || p.pose === Pose.swim || !raised(p)) && !this.planner.busy(p.id) && now - this.askTime > (o.panic ? 0.25 : 0.5)) this.ask(to);
+    if (!this.path.length) return (!above || (d > 6 && this.planner.busy(p.id))) && clearWalk(p, to) ? to : this.meanwhile(to, d) ?? this.getOff();
     // How far along are we?
     let best = Infinity;
     for (let i = this.at; i < Math.min(this.path.length, this.at + 14); i++) {
-      if (this.path[i].leap && i > this.at) break;
+      if ((this.path[i].leap || this.path[i].climb) && i > this.at) break;
       const s = this.path[i];
       const far = dist(p, s) + Math.abs((s.y ?? p.y) - p.y);
       if (far <= best) {
@@ -234,6 +278,17 @@ export class Body {
     let limit = this.path.length - 1;
     for (let i = this.at + 1; i <= Math.min(limit, this.at + 14); i++) {
       const s = this.path[i];
+      if (s.climb) {
+        const foot = this.path[i - 1];
+        if (dist(p, foot) < 0.4 && p.grounded && Math.abs(p.y - (foot.y ?? p.y)) < 0.6) {
+          this.at = i;
+          this.wall = { from: { x: foot.x, z: foot.z }, to: { x: s.x, z: s.z, y: s.y! }, until: now + 1.6 };
+          return s;
+        }
+        if (i - this.at <= 2) return foot;
+        limit = i - 1;
+        break;
+      }
       if (!s.leap) continue;
       if (p.carry >= 0 || p.grip >= 0 || now < this.noLeap) {
         this.path = [];
@@ -256,6 +311,50 @@ export class Body {
     return this.path[Math.min(limit, this.at + 1)];
   }
 
+  private amble?: Vec2 & { until: number };
+  /** The killer does not stand about until his way is found: on he goes, more or less towards it, where the ground is clear. */
+  private meanwhile(to: Goal, d: number): Vec2 | undefined {
+    const { p, now } = this;
+    if (p.role !== 'killer' || d < 1 || !this.planner.busy(p.id)) return undefined;
+    if (atSea(p)) return shoreOf(p);
+    // In the air he waits for the ground, unless he bounces up and down on one spot.
+    const bobs = !p.grounded && p.speed < 0.3 && !climbing(p);
+    if (!p.grounded && !bobs) return undefined;
+    if (this.amble && now < this.amble.until && dist(p, this.amble) > 0.7) return this.amble;
+    const ahead = angleTo(p, to);
+    // Not back again to where he has just come from, unless there is nothing else.
+    for (const [far, most] of [[5, 2.2], [2.5, 2.2], [1.2, 9]]) {
+      if (far > d + 2) continue;
+      for (const turn of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3]) {
+        if (this.amble && Math.abs(angleBetween(this.way, ahead + turn)) > most) continue;
+        const at = { x: p.x + Math.sin(ahead + turn) * far, z: p.z + Math.cos(ahead + turn) * far };
+        if (walkable(p, at, radiusOf(p) + 0.06, heightOf(p) - 0.1)) {
+          this.amble = { ...at, until: now + 1.6 };
+          return this.amble;
+        }
+      }
+    }
+    // On a stump or a low crate nothing counts as clear: down from it.
+    for (const turn of raised(p) && !bobs ? [] : [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 3.1]) {
+      const at = { x: p.x + Math.sin(ahead + turn) * 1.5, z: p.z + Math.cos(ahead + turn) * 1.5 };
+      if (!open(at)) continue;
+      this.amble = { ...at, until: now + 1 };
+      return this.amble;
+    }
+    this.amble = undefined;
+    return undefined;
+  }
+
+  /** The way begins where he asked for it, and he has walked on: straight to the farthest of its first points he can see from here. */
+  private cut(path: Step[]): Step[] {
+    const { p } = this;
+    if (p.role !== 'killer' || !this.amble || path.length < 2) return path;
+    this.amble = undefined;
+    const end = path.findIndex((s) => s.climb || s.leap || s.y !== undefined);
+    for (let i = Math.min(end < 0 ? path.length : end, 40) - 1; i > 0; i -= 2) if (dist(p, path[i]) < 14 && walkable(p, path[i], radiusOf(p) + 0.06, heightOf(p) - 0.1)) return path.slice(i);
+    return path;
+  }
+
   /** No way leads anywhere from here, on top of a cupboard for one: off it, whichever way, and look again. */
   private getOff(): Vec2 | undefined {
     const { p, now } = this;
@@ -268,23 +367,43 @@ export class Body {
   }
 
   /** From far off first to the house, over the squares, and only there up its stairs. */
-  private ask(to: Goal, close = upstairs(this.p) || (to.y !== undefined && upstairs(to as Vec2 & { y: number }) && (dist(this.p, to) < 24 || !storey(to as Vec2 & { y: number })))): void {
+  private ask(to: Goal, close = (upstairs(this.p) && raised(this.p)) || (to.y !== undefined && raised(to as Vec2 & { y: number }) && upstairs(to as Vec2 & { y: number }) && (dist(this.p, to) < 24 || !storey(to as Vec2 & { y: number })))): void {
     const { p, orders: o, now } = this;
-    this.askTime = now;
+    const { plain } = this;
+    this.plain = false;
+    let high = !plain && p.role === 'killer' && p.carry < 0 && to.y !== undefined && raised(to as Vec2 & { y: number });
+    // Off towards it at once, and the way up on the walk.
+    this.rough = high && !this.path.length && !raised(p) && dist(p, to) > 7;
+    if (this.rough) high = close = false;
+    this.askTime = this.rough ? -99 : now;
     this.pathRound = o.round;
     this.planner.ask(p.id, {
       a: { x: p.x, y: p.y, z: p.z }, b: { x: to.x, y: to.y ?? (storey(p) ? landHeight(to.x, to.z) : p.y), z: to.z }, close, urgent: o.panic,
       radius: radiusOf(p), tall: heightOf(p) - 0.1, shun: o.shun, round: o.round,
-      windows: p.role !== 'killer' && p.carry < 0 && now > this.noLeap,
-      done: (path) => {
-        this.path = path;
+      windows: p.role !== 'killer' && p.carry < 0 && now > this.noLeap, up: high ? armsOf(p) : undefined, not: high ? (this.missed = this.missed.filter((m) => m.until > now)) : undefined, grip: this.grip,
+      done: (found) => this.join(found, high, (path) => {
+        this.path = this.cut(path);
         this.at = 0;
         this.pathTo = { x: to.x, z: to.z };
         this.pathTime = this.now;
         // One that ends where it stands is none.
         this.fails = path.length && (dist(p, path[path.length - 1]) > 1.2 || dist(p, to) < 2.5) ? 0 : this.fails + 1;
+        const end = path[path.length - 1];
+        this.stuck = plain ? this.stuck && !(end && dist(end, to) < 2 && Math.abs((end.y ?? p.y) - (to.y ?? p.y)) < 1.2) : high && !path.length;
+        this.plain = high && !path.length;
         if (!path.length) this.lost = true;
-      },
+      }),
+    });
+  }
+
+  /** A way up takes a while to find, and he has walked on: from where he is now to its foot, not back to where he asked. */
+  private join(found: Step[], high: boolean, done: (path: Step[]) => void): void {
+    const { p } = this;
+    const i = high ? found.findIndex((s) => s.y !== undefined) : -1;
+    if (i < 1 || raised(p) || dist(p, found[0]) < 1.5) return done(found);
+    this.planner.ask(p.id, {
+      a: { x: p.x, y: p.y, z: p.z }, b: { x: found[i].x, y: found[i].y!, z: found[i].z }, close: false, urgent: true, radius: radiusOf(p), tall: heightOf(p) - 0.1,
+      done: (way) => done(way.length ? [...way, ...found.slice(i)] : found),
     });
   }
 

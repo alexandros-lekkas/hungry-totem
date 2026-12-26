@@ -11,7 +11,7 @@ import { landing, theGun } from './shot';
 import { drowned } from './crackers';
 import { LOUD, ringing } from './noise';
 import { absent } from './prowl';
-import { open } from './path';
+import { open, raised } from './path';
 import { perchOf, trunkOf } from './trees';
 import { Sapper } from './powderbot';
 import { Body, angleTo } from './botbody';
@@ -19,7 +19,7 @@ import { fanOf, type Fan } from './twists/fans';
 import { Ripper } from './balloonbot';
 import type { Bots, Brain, Haunt } from './bots';
 
-type Mood = 'roam' | 'listen' | 'check' | 'stare' | 'creep' | 'chase' | 'search' | 'gloat';
+type Mood = 'roam' | 'listen' | 'check' | 'stare' | 'creep' | 'chase' | 'search' | 'siege' | 'gloat';
 
 /** What the killer knows about one person. */
 interface Prey {
@@ -204,6 +204,7 @@ export class KillerBrain implements Brain {
       case 'chase': return this.chase();
       case 'search': return this.search();
       case 'check': return this.check();
+      case 'siege': return this.siege();
       case 'listen': return this.listen();
       case 'roam': return this.roam();
     }
@@ -392,9 +393,10 @@ export class KillerBrain implements Brain {
       return this.quit();
     }
     // Up on a ledge. Glare at them for a bit, then wander off: they have to come down some time.
-    this.below = d < 7 && q.y - p.y > 1.3 && p.cooldown <= 0 ? this.below + 0.1 : Math.max(0, this.below - 0.04);
+    this.below = d < 7 && q.y - p.y > 1.3 && p.cooldown <= 0 && this.body.stuck ? this.below + 0.1 : Math.max(0, this.below - 0.04);
     // As high as his arms reach he comes after them.
     if (this.below > 1.5 && d < 3.5 && q.y - p.y < 3 && Math.floor(this.below * 10) % 16 === 0) this.body.scale(q);
+    if (this.body.stuck && q.y - p.y > 1.3 && d < 14 && (this.below > 1.4 || (this.body.lost && d > 4))) return this.besiege(q, k);
     if (this.below > 6 || (this.now - this.chaseFrom > patience * 1.6 && this.now - this.bestGapTime > 3)) {
       this.below = 0;
       this.perched = { id: q.id, until: this.now + 25 };
@@ -410,7 +412,7 @@ export class KillerBrain implements Brain {
     if (this.trick(q, k, d, gone)) return;
     const lead = this.now < this.flipUntil ? 1.7 : clamp((d - 1.5) / 7, 0, 0.85) * (1 - bots.ease * 0.5);
     const to = { x: k.x + k.vx * (lead + gone), z: k.z + k.vz * (lead + gone), y: k.y };
-    const cut = lead > 0.1 && open(to) && clearLine(q, to);
+    const cut = lead > 0.1 && Math.abs(k.y - p.y) < 1.5 && open(to) && clearLine(q, to);
     o.to = cut ? to : { x: k.x, z: k.z, y: k.y };
     o.stop = 0.7;
     o.panic = true;
@@ -432,6 +434,48 @@ export class KillerBrain implements Brain {
       this.body.lost = false;
       if (d > 4) this.lose();
     }
+  }
+
+  private lair: Vec2 & { gift?: Vec2 } = { x: 0, z: 0 };
+  /** No way up to them. He lays something where they will come down, goes behind the next corner and waits there. */
+  private besiege(q: Player, k: Prey): void {
+    const { p, bots } = this;
+    const around = (r: number, i: number, n: number) => ({ x: k.x + Math.sin((i * Math.PI * 2) / n) * r, z: k.z + Math.cos((i * Math.PI * 2) / n) * r });
+    const down = [1.5, 2.5, 3.5, 5].flatMap((r) => Array.from({ length: 8 }, (_, i) => around(r, i, 8))).find((at) => open(at)) ?? { x: p.x, z: p.z };
+    const hidden = [6, 8, 10.5].flatMap((r) => Array.from({ length: 12 }, (_, i) => around(r, i, 12)))
+      .filter((at) => open(at) && !clearLine({ ...at, y: landHeight(at.x, at.z) }, q));
+    const cost = (at: Vec2) => dist(at, down) + dist(at, p) * 0.4;
+    const lair = hidden.sort((a, b) => cost(a) - cost(b))[0] ?? bots.spot(down, 13, 9);
+    this.below = 0;
+    this.body.lost = false;
+    this.perched = { id: q.id, until: this.now + 30 };
+    if (!lair) {
+      k.bored = this.now + 25;
+      return this.quit();
+    }
+    const gift = ['hermit', 'clown'].includes(bots.game.world.killerLook) && p.trick <= 0 && p.carry < 0 && dist(down, p) < 9;
+    this.lair = { ...lair, gift: gift ? down : undefined };
+    this.be('siege', 17 + this.temper * 9);
+  }
+
+  private siege(): void {
+    const { p, lair } = this;
+    const o = this.body.orders;
+    const k = this.prey.get(this.target);
+    if (this.now > this.until || !k || this.body.lost) {
+      this.body.lost = false;
+      if (k) k.bored = this.now + 12;
+      return this.quit();
+    }
+    o.to = lair.gift ?? lair;
+    o.stop = 0.8;
+    o.run = false;
+    if (!this.body.arrived()) return;
+    this.body.halt();
+    if (lair.gift) {
+      lair.gift = undefined;
+      o.press.push('feed');
+    } else o.look = angleTo(p, k) + Math.sin(this.now * 0.7) * 0.35;
   }
 
   // --- Tricks ------------------------------------------------------------------------
@@ -528,7 +572,7 @@ export class KillerBrain implements Brain {
     const close = near.length > 0 && near[0].d < 6;
     const tried = watched ? [{ at: HIDING_SPOTS[k.into], spot: k.into }]
       : near.filter((s, i) => s.spot !== k.into && bots.chance(i || !close ? 0.25 - bots.ease * 0.15 : 0.6 - bots.ease * 0.45)).slice(0, 2);
-    this.checks = watched ? tried : [{ at: open(ahead) && !storey(k) ? ahead : { x: k.x, z: k.z, y: k.y }, spot: -1 }, ...tried];
+    this.checks = watched ? tried : [{ at: open(ahead) && !storey(k) && !raised(k) ? ahead : { x: k.x, z: k.z, y: k.y }, spot: -1 }, ...tried];
     const off = !watched && (saw || (close && bots.chance(0.6 - bots.ease * 0.4))) ? bots.spot(ahead, 14, 10) : undefined;
     if (off) {
       // They must be in there somewhere. He walks away, and turns round.

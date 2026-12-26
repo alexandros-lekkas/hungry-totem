@@ -116,7 +116,7 @@ test('a match between computers with one in every pocket still ends', () => {
   };
   try {
     // Not every night somebody stands right for it.
-    for (const seed of [4, 8]) {
+    for (const seed of [4, 10]) {
       const { over, log } = botMatch(seed, 5);
       expect(over, log).toBe(true);
     }

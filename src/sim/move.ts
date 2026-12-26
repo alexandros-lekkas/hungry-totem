@@ -623,6 +623,26 @@ function grabLedge(p: Mover, wall: Vec2, radius: number, up: number, deep: numbe
   return true;
 }
 
+/** How high above the ground a jump and the arms get this body. */
+export const armsOf = (p: Hands & { tired: boolean; ledge: number }) => (JUMP * JUMP) / (2 * RISE) + reachOf(p) - 0.12;
+
+/** Where to stand to pull yourself up to `p`, over the edge that lies in this direction from there. For the ways of computer players. */
+export function holds(p: Vec2 & { y: number }, d: Vec2, radius: number, tall: number, up: number): (Vec2 & { y: number }) | undefined {
+  // The last bit of floor before the edge, where the hands go.
+  let edge = 0;
+  while (edge < 0.7 && Math.abs(floorHeight(p.x + d.x * (edge + 0.1), p.z + d.z * (edge + 0.1), p.y, 0.1) - p.y) < 0.05) edge += 0.1;
+  if (edge >= 0.7) return undefined;
+  const hand = { x: p.x + d.x * (edge - 0.2), z: p.z + d.z * (edge - 0.2), y: p.y };
+  if (roofed(hand.x, hand.z, p.y) || pushOut({ ...hand }, 0.1, LOW) || roofAt(hand.x, hand.z, p.y + 0.05, radius) < p.y + tall + 0.15) return undefined;
+  for (let far = radius + 0.05; far < radius + 0.6; far += 0.15) {
+    const foot = { x: p.x + d.x * (edge + far), z: p.z + d.z * (edge + far), y: 0 };
+    foot.y = floorHeight(foot.x, foot.z, p.y - STEP - 0.1, radius);
+    if (p.y - foot.y > up || foot.y < -0.7) continue;
+    if (fits(foot, radius - 0.02, Math.max(tall, p.y - foot.y + 0.6))) return foot;
+  }
+  return undefined;
+}
+
 /** The nearest flat wall within `far` of the middle of the body, tall and wide enough for a foot, and the way it faces. Trunks, posts and loose things are none. */
 function wallAt(p: Mover, far: number): (Vec2 & { top: number }) | undefined {
   let wall: (Vec2 & { top: number }) | undefined;
