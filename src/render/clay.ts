@@ -664,7 +664,15 @@ export class Clay {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 4));
     g.setAttribute('rest', new THREE.Float32BufferAttribute(this.rest, 3));
-    g.setIndex(this.lists.flat());
+    // Copy the three detail levels straight into the final buffer. WebGL reserves index 65535.
+    const [shadow, far, near] = this.lists;
+    const count = shadow.length + far.length + near.length;
+    const wide = this.pos.length > 65535 * 3 && this.lists.some((list) => list.some((i) => i >= 65535));
+    const index = wide ? new Uint32Array(count) : new Uint16Array(count);
+    index.set(shadow);
+    index.set(far, shadow.length);
+    index.set(near, shadow.length + far.length);
+    g.setIndex(new THREE.BufferAttribute(index, 1));
     return g;
   }
 
