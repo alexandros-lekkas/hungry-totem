@@ -23,6 +23,7 @@ export class Pages {
   private box?: HTMLElement;
   private of = '';
   private since = 0;
+  private solo = false;
   up = false;
 
   constructor() {
@@ -45,12 +46,16 @@ export class Pages {
     const both = all.length > 1 ? `<u class="ways">${all.map(({ way, sign }) => `<span>${way === 2 ? CALLS : ''}<em>${sign}</em></span>`).join('')}</u>` : '';
     const over = { 'survivor-free': `<u>${all[0].needs}</u>`, 'survivor-escape': both, 'traitor-steal': both };
     const under = { 'survivor-escape': all[1]?.words ?? '', 'traitor-steal': both ? 'Two ways out' : '', 'junkman-part': 'Takers lose two hearts.' };
+    this.solo = world.players.every((p, i) => i === me || p.bot);
+    const touch = document.body.classList.contains('fingers');
+    const enter = touch ? '' : '<kbd class="key small">Enter</kbd>';
     const box = (this.box = Object.assign(document.createElement('div'), { id: 'pages' }));
-    box.innerHTML = `<ul id="shows">${showRow(who, document.body.classList.contains('fingers'), over, under)}</ul>
-      <footer><div id="ready-place" data-ready></div><button class="btn main" id="next" type="button"><span>Ready</span>${RING}</button></footer>`;
+    box.innerHTML = `<ul id="shows">${showRow(who, touch, over, under)}</ul>
+      <footer><div id="ready-place" data-ready></div><button class="btn main" id="next" type="button" aria-keyshortcuts="Enter Space"><span>${this.solo ? 'Play now' : 'Ready'}</span>${enter}${RING}</button></footer>`;
     $('next', box).onclick = () => this.next();
     $('card').append(box);
     $('card').classList.add('paged');
+    $('card').classList.add('read');
     // Some browsers start a film only when told to. Where none may play, its still stays.
     for (const still of box.querySelectorAll('img')) still.onerror = () => still.remove();
     const films = [...box.querySelectorAll('video')];
@@ -94,7 +99,7 @@ export class Pages {
     this.box.classList.add('sent');
     const next = $<HTMLButtonElement>('next', this.box);
     next.disabled = true;
-    next.querySelector('span')!.textContent = 'Waiting';
+    next.querySelector('span')!.textContent = this.solo ? 'Loading' : 'Waiting';
   }
   close(): void {
     if (this.box) dropFilms();

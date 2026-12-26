@@ -117,6 +117,7 @@ export class Loading {
       // Shown since the click. Only which killer it is had to wait for the island.
       return this.show(role === 'killer' ? key : this.art);
     }
+    card.classList.remove('read');
     this.from = performance.now();
     $('here').replaceChildren();
     delete $('here').dataset.now;

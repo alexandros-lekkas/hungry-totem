@@ -35,6 +35,24 @@ describe('the card before a match', () => {
   beforeEach(() => { keys = []; parts.clear(); ready = 0; now = 5000; vi.spyOn(performance, 'now').mockImplementation(() => now); pages = new Pages(); });
   const open = (role = 'survivor', look?: string) => pages.open(world(role, look), 0, () => void ready++);
 
+  it('offers immediate play alone, a ready vote with friends, and Enter only with a keyboard', () => {
+    const start = (bot: boolean) => {
+      const match = { map: 7, players: [{ role: 'survivor' }, { bot }] };
+      pages.open(match as never, 0, () => void ready++);
+      return made.innerHTML;
+    };
+    expect(start(true)).toContain('Play now');
+    expect(made.innerHTML).toContain('<kbd class="key small">Enter</kbd>');
+    pages.close();
+    doc.body.classList.add('fingers');
+    expect(start(false)).toContain('Ready');
+    expect(made.innerHTML).not.toContain('<kbd class="key small">Enter</kbd>');
+    doc.body.classList.remove('fingers');
+    now += 700;
+    parts.get('next')!.onclick!();
+    expect(ready).toBe(1);
+  });
+
   it('waits for Enter, once, and eats the key', () => {
     open();
     // The second of two taps on Play.

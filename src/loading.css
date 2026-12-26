@@ -74,6 +74,9 @@
   #card { transition: opacity 0s 0.17s, display 0s 0.17s allow-discrete; }
   #card[hidden] { opacity: 0; }
   #card[hidden] #shot { transform: scale(1.5); transition: transform 0.19s cubic-bezier(0.6, 0, 1, 0.7); }
+  /* Ready has already taken its films away. Open straight onto the island without flashing the old fuse. */
+  #card.read[hidden] { transition: none; }
+  #card.read + #lids.blink i { animation-delay: -0.19s; }
   #lids.blink { visibility: visible; }
   #lids.blink i:first-child { animation: upper 0.62s both; }
   #lids.blink i:last-child { animation: lower 0.62s both; }
