@@ -170,9 +170,9 @@ const barrelled = (color: string): Chunk => ({ color, pattern: PLASTER, bevel: 0
 
 const suitcase = build(51, (c) => {
   c.box([0, 0.25, 0], [0.7, 0.48, 0.24], barrelled('#7a5138'));
-  for (const x of [-0.2, 0.2]) c.box([x, 0.25, 0], [0.07, 0.5, 0.27], { color: DARK, pattern: PLASTER, bevel: 0.02 });
+  for (const x of [-0.2, 0.2]) c.box([x, 0.25, 0], [0.104, 0.5, 0.27], { color: x < 0 ? '#e2c283' : '#cda668', pattern: PLASTER, bevel: 0.02 });
   for (const x of [-1, 1]) for (const y of [0.05, 0.45]) c.blob([x * 0.31, y, 0], [0.07, 0.07, 0.14], { color: '#a07f42', pattern: SMOOTH, lump: 0, fine: 6 });
-  c.tube([[-0.12, 0.49, 0], [-0.1, 0.58, 0], [0.1, 0.58, 0], [0.12, 0.49, 0]], 0.025, { color: DARK, pattern: PLASTER, sides: 5, steps: 6 });
+  c.tube([[-0.12, 0.49, 0], [-0.1, 0.58, 0], [0.1, 0.58, 0], [0.12, 0.49, 0]], 0.036, { color: '#bd8d49', pattern: PLASTER, sides: 5, steps: 5 });
 });
 
 const grave = build(52, (c) => {
@@ -198,11 +198,15 @@ const well = build(53, (c) => {
     c.box([Math.sin(a) * 0.86, y, Math.cos(a) * 0.86], [0.58, 0.41, 0.34], { turn: [0, a, 0], color: ROCK, pattern: STONE, bevel: 0.1, rough: 0.03 });
   }
   c.lathe([0, 0.55, 0], [[0, 0], [0.72, 0]], 14, { color: '#0b1218', pattern: SMOOTH });
-  for (const s of [-1, 1]) c.beam([s * 0.95, 0, 0], [s * 0.9, 2.1, 0], 0.16, 0.16, { color: OAK });
+  for (const s of [-1, 1]) c.beam([s * 0.95, 0, 0], [s * 0.9, 2.53, 0], 0.16, 0.16, { color: OAK });
+  c.beam([-1.16, 2.51, 0], [1.16, 2.51, 0], 0.15, 0.18, { color: DARK });
+  for (const s of [-1, 1]) for (const z of [-1, 1]) c.beam([s * 0.9, 2.48, 0], [s * 0.9, 1.97, z * 0.73], 0.1, 0.12, { color: OAK });
   c.tube([[-0.95, 1.6, 0], [0.95, 1.6, 0]], 0.09, { color: OAK, pattern: PLANKS, sides: 7 });
-  c.rope([0.1, 1.55, 0.05], [0.1, 0.95, 0.05], 0, 0.025);
+  c.rope([0.1, 1.55, 0.05], [0.1, 1.14, 0.05], 0, 0.034);
+  c.tube([[-0.065, 0.94, 0.05], [0.1, 1.15, 0.05], [0.265, 0.94, 0.05]], 0.031, { color: '#b99b62', pattern: IRON, steps: 6 });
   c.lathe([0.1, 0.72, 0.05], [[0, 0], [0.14, 0], [0.18, 0.28], [0.15, 0.27]], 9, { color: '#7d5a3c', pattern: PLANKS });
-  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) c.box([(i - 2) * 0.48, 2.3, s * 0.42], [0.45, 0.07, 1.05], { turn: [s * 0.62, 0, 0], color: '#5d4a34', vary: 0.18, rough: 0.012 });
+  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) c.box([(i - 2) * 0.48, 2.3, s * 0.42], [0.487, 0.08, 1.05], { turn: [s * 0.62, 0, 0], color: '#5d4a34', vary: 0.18, rough: 0.012 });
+  c.lathe([0.1, 0.72, 0.05], [[0.18, 0.21], [0.19, 0.27], [0.16, 0.29]], 9, { color: '#e5b775', pattern: IRON });
   c.moss([-0.9, 0.82, 0.5], [0.1, 0.82, 0.95], 0.13, 0.4);
 });
 
@@ -220,10 +224,12 @@ const cart = build(55, (c) => {
   c.box([0, 0.72, 0], [1.2, 0.1, 1.9], { color: OAK });
   for (const s of [-1, 1]) {
     for (const y of [0.88, 1.06]) c.box([s * 0.6, y, 0], [0.07, 0.15, 1.95], { color: '#83603f', rough: 0.015 });
-    for (let i = 0; i < 9; i++) c.box([s * 0.74, 0.5 + Math.sin(i * 0.698) * 0.43, Math.cos(i * 0.698) * 0.43], [0.1, 0.34, 0.1], { turn: [-i * 0.698, 0, 0], color: DARK, bevel: 0.03 });
+    for (let i = 0; i < 9; i++) c.box([s * 0.74, 0.5 + Math.sin(i * 0.698) * 0.43, Math.cos(i * 0.698) * 0.43], [0.12, 0.345, 0.125], { turn: [-i * 0.698, 0, 0], color: '#dbaa6a', bevel: 0.03 });
     for (let i = 0; i < 4; i++) c.box([s * 0.74, 0.5, 0], [0.05, 0.84, 0.06], { turn: [i * 0.785, 0, 0], color: OAK, bevel: 0.02 });
     c.beam([s * 0.42, 0.7, 0.9], [s * 0.36, 0.16, 2.1], 0.09, 0.09, { color: OAK });
   }
+  c.tube([[-0.86, 0.5, 0], [0.86, 0.5, 0]], 0.135, { color: '#d0994a', pattern: PLANKS, sides: 8 });
+  for (const x of [-0.46, 0.46]) c.box([x, 0.62, 0], [0.18, 0.22, 0.42], { color: DARK });
   c.box([0, 0.97, -0.93], [1.2, 0.36, 0.07], { color: '#83603f' });
   c.blob([-0.2, 0.92, -0.35], [0.36, 0.24, 0.42], { color: '#8d7850', pattern: CANVAS }).blob([0.3, 0.9, 0.3], [0.3, 0.22, 0.36], { color: '#7a6a4a', pattern: CANVAS });
 });
