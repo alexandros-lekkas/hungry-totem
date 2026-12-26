@@ -97,6 +97,10 @@ export function radioed(listener: number, speaker: number, world: Place | undefi
   return { gain: at.who === listener ? 1 : 0.8 * Math.max(0, 1 - apart(world!.players[listener], at) / LEAK) ** 1.3, at };
 }
 
+/** The world as my voice goes by it: without my own key down I am not on the air, whatever the host or a picture that stands still says. */
+export const byKey = <W extends Place>(world: W | undefined, me: number, calling: boolean): W | undefined =>
+  (calling || !world?.players[me]?.using ? world : { ...world, players: world.players.map((p, i) => (i === me ? { ...p, using: 0 } : p)) });
+
 /** Is it worth sending my voice there? `already` keeps it from switching back and forth on the edge. `wide`: the match has just begun, and voices still carry. */
 export function shouldSend(listener: number, speaker: number, world: Place | undefined, already = false, wide = false): boolean {
   const how = hears(listener, speaker, world);
@@ -280,6 +284,8 @@ export interface Around {
   playing: boolean;
   /** The loading picture is still up. */
   loading?: boolean;
+  /** My own key of the walkie-talkie is down, here and now. */
+  calling?: boolean;
 }
 export interface Parts {
   around(): Around;
@@ -413,7 +419,11 @@ export class Voice {
       this.wake();
     }, { capture: true, passive: true });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) return this.talk(false);
+      if (document.hidden) {
+        this.aired();
+        this.send();
+        return this.talk(false);
+      }
       this.wake();
       // A call or another program had the microphone, and may be done with it.
       if (this.problem === 'missing') void this.begin();
@@ -454,15 +464,17 @@ export class Voice {
   private closing = 0;
   /** Nothing leaves this browser: muted, or the key to talk is not down. */
   private get shut(): boolean { return settings.push ? !this.pressing && !this.onAir : this.muted; }
-  /** The key of the walkie-talkie is a key to talk as well. */
+  /** The key of the walkie-talkie is a key to talk as well. Nobody but me can press it, and it closes without waiting for the host. */
   private onAir = false;
   private aired(): void {
-    const { session } = this.parts.around();
-    const on = !!session && !!outlet(session.world, session.me);
+    const { session, calling } = this.parts.around();
+    const on = !!calling && !!session && !!outlet(session.world, session.me);
     if (on === this.onAir) return;
     this.onAir = on;
     if (settings.push) this.open();
   }
+  /** My voice comes out of the other one right now. */
+  get calls(): boolean { return this.onAir && this.on && !!this.mic && !this.shut; }
   private key(e: KeyboardEvent | MouseEvent, down: boolean): void {
     if (meant(e) !== 'KeyT') {
       // M is the map. In the film there is none, and it mutes. It never opens anything.
@@ -733,7 +745,7 @@ export class Voice {
 
   /** Opens and closes the line to each friend. Once open it stays, and is only filled or left empty: that is instant. */
   private send(): void {
-    const world = this.ground;
+    const world = byKey(this.ground, this.seat, !!this.parts.around().calling);
     const me = { mic: !!this.mic, on: this.on, muted: this.shut, seat: this.seat };
     const wide = this.sawStart && (!this.startAt || performance.now() - this.startAt < (SETTLE + LATE) * 1000);
     for (const f of this.friends.values()) {
@@ -888,7 +900,7 @@ export class Voice {
   private near(world: World, seat: number): boolean {
     const [me, p] = [world.players[this.seat], world.players[seat]];
     const how = hears(this.seat, seat, world);
-    return how === 'plain' || (how === 'placed' && apart(me, p) < FAR);
+    return how === 'plain' || (how === 'placed' && (apart(me, p) < FAR || radioed(this.seat, seat, world).gain > 0));
   }
   /** Everything goes, of everybody. */
   private wipe(): void {
@@ -969,6 +981,9 @@ export class Voice {
       if (f.known && f.told && f.seat >= 0 && !agreed(f)) keep.drop(f.id, f.seat);
       // They said no, and may be in the microphone of somebody who said yes. Whom I silenced I do not listen to: near me they count as talking.
       if (on && f.known && f.says.on && !agreed(f) && (f.silenced ? !f.says.muted && this.near(world, f.seat) : f.mouth.talking && !!h && h.loud > 0)) keep.hush(world.time);
+      // Out of a walkie-talkie anybody's voice gets into the microphone of whoever holds it, and leaves no piece of its own: near one nothing is kept.
+      const air = on && f.known && f.says.on ? outlet(world, f.seat) : undefined;
+      if (air && world.players[this.seat] && apart(world.players[this.seat], air) < FAR) keep.hush(world.time);
       if (!h) continue;
       const may = able && on && agreed(f) && !f.silenced && h.on;
       // Behind the loudness: distance, walls and the peace I want from somebody are all in it.

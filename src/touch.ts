@@ -503,6 +503,11 @@ export class Touch {
     const toy = pocketOf(world, p);
     const use = toy && useOf(toy.kind);
     this.set(this.pocket, up && mayAct && use ? { key: 'KeyR', picture: portrait(toy.kind), name: use.deed, tone: 'plain', aims: use.aims, lesson: `pocket ${toy.kind}`, word: use.deed } : undefined);
+    // Fallen or hidden with the finger on it: the button is gone, so nothing may go on, least of all a microphone.
+    if (!this.deeds.get(this.pocket) && this.pressed.delete(this.pocket)) {
+      this.pocket.classList.remove('down');
+      this.hands.lift('KeyR');
+    }
     this.word(this.pocket, this.deeds.get(this.pocket));
     this.pocket.classList.toggle('on', p.using > 0);
     hide(this.lamp, !up || p.role === 'killer');

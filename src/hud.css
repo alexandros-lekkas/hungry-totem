@@ -184,6 +184,9 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #pocket:empty { display: none; }
 #pocket b { position: absolute; right: -10px; top: -10px; width: 28px; height: 28px; }
 #pocket b > * { display: block; width: 100%; height: 100%; }
+/* On the air: this microphone is open. */
+#pocket b:has(> .painted) { right: -20px; top: -14px; width: 40px; height: 40px; border-radius: 50%; background: var(--ui-edge); color: var(--ui-lamp); --icon: 24px; }
+#pocket b > .painted { display: grid; }
 #pocket > :is(img, svg) { width: var(--sign-mark); height: var(--sign-mark); filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 3px 4px #0009); }
 #pocket.on > :is(img, svg) { filter: drop-shadow(0 0 1px var(--ui-edge)) drop-shadow(0 0 5px var(--ui-lamp)); }
 #hud #status #pocket kbd { position: absolute; left: 60%; top: 52%; min-width: 32px; height: 33px; margin: 0; padding: 0 6px 4px; font-size: 17px; border-image-width: 14px 13px 16px 13px; }

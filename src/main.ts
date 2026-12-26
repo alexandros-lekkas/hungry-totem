@@ -134,7 +134,7 @@ let clock = performance.now();
 const pace = new Pace();
 /** Voice chat. It looks after itself, buttons included. */
 const voice = new Voice({
-  around: () => ({ lobby, session, loading, playing: playing && !finished }),
+  around: () => ({ lobby, session, loading, playing: playing && !finished, calling: !!session && !document.hidden && controls.pocketed && controls.held('KeyR') && !controls.wheel?.open }),
   dip: (to) => sound.dip(to),
   see: (x, y, z) => view.spot(x, y, z),
   talkers: view.talkers,
@@ -745,6 +745,7 @@ function picture(now: number): void {
     const aim = aiming.update(seen.signs, me, controls.yaw + eye.yaw, controls.pitch + eye.pitch, session instanceof GuestSession ? Math.min(0.4, (session.trip + session.delay) / 1000) : 0);
     hud.sure = aim.sure;
     controls.armed = !finished && !!world.players[me] && world.players[me].role !== 'killer' && !!gunOf(world, world.players[me]);
+    hud.onAir = voice.calls;
     controls.pocketed = !finished && !!pocketOf(world, world.players[me] ?? { gadget: -1 });
     controls.slow = finished ? 1 : view.eye.slow;
     hud.pushes = controls.pushes;
