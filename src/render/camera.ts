@@ -336,6 +336,7 @@ export class Eye {
   /** Your own eyes. */
   private high = 1.5;
   private step = 0;
+  private stepSpeed = 0;
   private lastY = 0;
   private gait = 0;
   private rush = 0;
@@ -1506,9 +1507,19 @@ export class Eye {
     const rose = p.y - this.lastY;
     this.lastY = p.y;
     // Pulling yourself up starts and ends softly, and lying down or getting up moves your feet, not your eyes.
-    const most = turns || climbing(p) ? 0 : p.grounded ? (0.75 * p.speed + 0.7) * dt : 1e3;
-    if (!fresh) this.step += clamp(rose, -most, most) - rose;
-    this.step = fresh ? 0 : clamp(this.step * exp(-13 * dt), -0.8, 0.8);
+    const most = turns || climbing(p) ? 0 : p.grounded ? min(0.1, (0.75 * p.speed + 0.7) * dt) : 1e3;
+    // A riser moves the feet all at once. Absorb the whole step, then catch up with a critically
+    // damped spring. Letting even one frame of slope speed through gave a kick on every stair.
+    if (fresh) this.step = this.stepSpeed = 0;
+    else {
+      // Keep following a fall into the landing, before the knees take the weight.
+      if (p.grounded && this.fell < -2) this.step += clamp(rose, -most, most) - rose;
+      else this.step -= rose * (most ? smooth(abs(rose) / most - 1) : 1);
+      const rate = 26, decay = exp(-rate * dt);
+      const change = (this.stepSpeed + rate * this.step) * dt;
+      this.step = clamp((this.step + change) * decay, -0.8, 0.8);
+      this.stepSpeed = (this.stepSpeed - rate * change) * decay;
+    }
 
     const walking = p.grounded && p.status === 'up' && !low && sway ? min(1, p.speed / 5) : 0;
     this.gait += (walking - this.gait) * ease(9, dt);

@@ -43,3 +43,24 @@ it('swings no more on the stairs of the hospital than before it looked ahead', (
     }
   } finally { CUTS.most = most; }
 });
+
+it('glides over each stair in first person, walking and running both ways', () => {
+  const { world } = started(2), p = world.players[1];
+  for (const speed of [4, 7]) for (const way of [1, -1]) {
+    const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.06, 150);
+    const eye = new Eye(camera);
+    eye.begin();
+    // Above the island, so no ceiling or other player can move the camera.
+    Object.assign(p, { x: 0, z: 0, y: 60, speed, vz: speed, grounded: true });
+    const heights: number[] = [];
+    for (let i = 0; i < 150; i++) {
+      p.z = speed * DT * i;
+      p.y = 60 + way * 0.31 * Math.min(11, Math.floor(p.z / 0.42));
+      eye.update(world, 1, { yaw: 0, pitch: 0, first: true }, undefined, 0, DT, i * DT);
+      heights.push(camera.position.y);
+    }
+    const rise = heights.slice(1).map((y, i) => y - heights[i]);
+    expect(max(...rise.slice(1).map((v, i) => abs(v - rise[i])))).toBeLessThan(0.04);
+    expect(abs(heights.at(-1)! - p.y - 1.5)).toBeLessThan(0.02);
+  }
+});
