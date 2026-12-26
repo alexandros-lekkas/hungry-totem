@@ -198,6 +198,14 @@ export class Claws {
   }
 }
 
+/** What he would lie there as (`Gimmick.pose`). `known`: the parts one of the crew has found. */
+export function likeness(w: World, p: Player, known: ReadonlySet<number> = new Set()): number {
+  const lies = w.items.filter((i) => isPart(i) && i.holder === ON_GROUND && i.lost <= 0);
+  const like = lies.filter((i) => !lies.some((o) => o.kind === i.kind && dist(o, p) < APART))
+    .sort((a, b) => Number(known.has(a.id)) - Number(known.has(b.id)) || dist(b, p) - dist(a, p) || a.id - b.id)[0];
+  return POSED + (like ? (THINGS as readonly string[]).indexOf(like.kind) : THINGS.length - 1);
+}
+
 export class Gimmick {
   private wet = 0;
   private still = 0;
@@ -292,10 +300,7 @@ export class Gimmick {
    */
   pose(w: World, p: Player): boolean {
     if (!p.grounded || p.cooldown > 0 || p.pose !== Pose.stand || landHeight(p.x, p.z) < 0.25) return false;
-    const lies = w.items.filter((i) => isPart(i) && i.holder === ON_GROUND && i.lost <= 0);
-    const like = lies.filter((i) => !lies.some((o) => o.kind === i.kind && dist(o, p) < APART))
-      .sort((a, b) => Number(this.known.has(a.id)) - Number(this.known.has(b.id)) || dist(b, p) - dist(a, p) || a.id - b.id)[0];
-    p.guise = POSED + (like ? (THINGS as readonly string[]).indexOf(like.kind) : THINGS.length - 1);
+    p.guise = likeness(w, p, this.known);
     p.vx = p.vz = 0;
     this.lain = 0;
     return true;

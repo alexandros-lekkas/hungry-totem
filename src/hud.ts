@@ -698,6 +698,8 @@ export class Hud {
   }
 
   private claws = new Claws();
+  /** He lay there when he woke (doze.ts): he is shown the key for it, until he is up. */
+  private dozed = false;
   /** The killer's own trick stays in its corner: filling, ready, or at work, and then what he passes for and what ends it. */
   private gimmick(world: World, p: Player, alive: boolean, time: number): void {
     const look = world.killerLook;
@@ -731,7 +733,9 @@ export class Hud {
       : lies ? (this.claws.out(world, p) && world.lesson?.step !== 'lure' ? `<i>${pic('swipe')}</i><div>Burst out<small>${key('Click')}</small></div>` : '')
       // No word: his eyes shine on the water, and whoever watched him go under knows for long. On a phone it would lie under the ear.
       : p.guise === SUNK && !this.touch ? `<i>${pic('sea')}</i>` : '';
-    this.set('as', alive ? as : '');
+    this.dozed = !!lies && (this.dozed || world.killerWait > 0);
+    const burst = `<i>${pic('swipe')}</i><div>Burst out<small>${key('Click')}</small></div>`;
+    this.set('as', !alive || (lies && world.killerWait > 0) ? '' : as || (this.dozed ? burst : ''));
   }
 
   /** What the traitor's one power is good for: said once, the first time it would work. Only ever on their own screen. */

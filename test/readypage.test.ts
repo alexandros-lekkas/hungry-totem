@@ -5,6 +5,7 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { Lobby, type LobbyEvents } from '../src/net/lobby';
 import type { HostSession, Session } from '../src/net/session';
+import { Doze } from '../src/doze';
 import { Pace } from '../src/pace';
 import { Game, REVEAL_TIME, idleInput, type World } from '../src/sim/game';
 import { setMovable } from '../src/sim/island';
@@ -61,7 +62,7 @@ class Page {
     this.step = build({
       get session() { return me.session; }, get lobby() { return me.lobby; }, ready: this.ready, pace: new Pace(), idleInput,
       playing: true, finished: false, loading: false, studio: {}, ending: undefined, $: box, offerEnd() {}, observe() {},
-      opening: nothing, controls: { ...nothing, yaw: 0 }, diary: { ...nothing }, interact: nothing,
+      opening: nothing, controls: { ...nothing, yaw: 0 }, diary: { ...nothing }, interact: nothing, doze: new Doze(),
     });
   }
   tick(): void {

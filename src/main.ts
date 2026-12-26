@@ -6,6 +6,7 @@ import { Hats } from './hats';
 import { dressed, personOf, wardrobe } from './wardrobe';
 import { stay } from './stay';
 import { asSeen } from './sim/gimmick';
+import { Doze } from './doze';
 import { MOVED } from './sim/bored';
 import { Sound } from './audio';
 import { Quiet } from './quiet';
@@ -582,6 +583,7 @@ startTicker(1000 / 120, () => {
 
 /** Alone nobody is kept waiting, so a pause is one: a call or a locked phone must not cost the match. Half a second still runs: hands put down what they hold, legs stop. */
 let still = 0;
+const doze = new Doze();
 function run(now: number): void {
   if (now <= clock) return;
   const alone = !lobby && playing && !finished && !loading && !$('pause').hidden;
@@ -601,6 +603,7 @@ function run(now: number): void {
       interact.press(input, session.world, session.me);
     }
     if (finished && ending?.takeWant()) input.act = true;
+    if (session && playing && !finished) doze.step(session.world, session.me, input);
     // While somebody is awaited nobody moves. A host sees to that itself.
     if (lobby?.hosting || !lobby?.awaited) session?.tick(input);
     still = alone ? still + 1 : 0;
@@ -671,7 +674,7 @@ function picture(now: number): void {
   quality.unseen = !$('card').hidden;
   session.frame(Math.min(1, Math.max(0, pace.owed + Math.min(0, now - clock) / 1000) / TICK), now);
   if (ending?.step(now)) return;
-  const { world, me } = session;
+  const { me } = session, world = doze.see(session.world, me);
   const seen = asSeen(world, me);
   const mine = world.players[me];
   // Back from the dead, somewhere else: look at open ground, not at whatever the ghost was looking at.
