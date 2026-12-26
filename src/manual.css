@@ -81,6 +81,8 @@ body:has(#manual:not([hidden])) :is(#pause, #mic) { visibility: hidden; }
 #thumbs .word { position: absolute; left: 50%; bottom: -4px; translate: -50% 0; z-index: 2; pointer-events: none; }
 #thumbs button:has(.word:not(:empty)) { opacity: 1; }
 #thumbs .lamp .word { bottom: -13px; }
+/* The one long word: in two lines, and to the left, or it lies on the claws and on the eye. */
+#thumbs .trick[data-word='Turn into a part'] .word { width: 5em; bottom: -5px; translate: -88% 0; line-height: 0.92; text-align: center; white-space: normal; }
 /* With him at your heels nobody reads a map. */
 .chased #thumbs .how.map { visibility: hidden; }
 /* The battery is slow for one: said between the thumbs, where nothing is pressed. */
