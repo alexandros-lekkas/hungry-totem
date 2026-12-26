@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { mayHear } from '../src/net/wire';
 import { Game, IN_BOAT, TICK, idleInput, type GameEvent, type Player, type Seat } from '../src/sim/game';
 import { physicsReady } from '../src/sim/physics';
+import type { MatchNight } from '../src/sim/twists';
 import { Deal } from '../src/sim/weight';
 import { LOCKED, PLACES, nearestPlace, withLock } from '../src/sim/island';
 import { CARD, FOR_HIM, TONIGHT, saysTonight } from '../src/story';
@@ -38,7 +39,7 @@ const hold = (g: Game, p: Player) => {
 const tips = (events: GameEvent[], to: number) => events.filter((e): e is Tip => e.type === 'tip' && e.to === to && !e.by);
 
 describe('the first words of another night', () => {
-  const first = (map: number, twist?: 'beast' | 'drop' | 'parrots', seed = 1) => {
+  const first = (map: number, twist?: MatchNight, seed = 1) => {
     const game = new Game(seats(true), seed, map, undefined, undefined, twist);
     const events: GameEvent[] = [];
     for (let n = 0; n < 32 / TICK; n++) {
@@ -60,6 +61,14 @@ describe('the first words of another night', () => {
       else expect(said.indexOf(role === 'killer' ? FOR_HIM[line] ?? line : line), role).toBeGreaterThan(0);
       expect(said.filter(saysTonight)).toHaveLength(1);
     }
+  });
+
+  it('keeps the private bargain before the boar announcement when there is also a radio', () => {
+    const all = first(1, { twist: 'beast', radio: true });
+    const traitor = all.find((p) => p.role === 'traitor')!;
+    const line = all.find((p) => p.role === 'survivor')!.said.find(saysTonight);
+    expect(TONIGHT.boar).toContain(line);
+    expect(traitor.said.indexOf(line!)).toBeGreaterThan(0);
   });
 
   it('are the old ones on a plain night', () => {

@@ -39,6 +39,7 @@ import { isGadget, pocketOf } from './sim/gadgets';
 import { farEnd } from './sim/walkie';
 import { HOLDS, perchOf, wear } from './sim/trees';
 import { omens } from './omen';
+import { nightOf } from './deck';
 import { tonightStrip } from './tonight';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -578,7 +579,7 @@ export class Hud {
     this.set('seats', out ? SEAT.repeat(crew) : '');
     $('seats').classList.toggle('two', crew > 4);
     // The balloon has its own row.
-    this.set('night-row', out ? '' : tonightStrip(world));
+    this.set('night-row', out && nightOf(world) === 'balloon' ? '' : tonightStrip(world));
     const [, needs] = out ? wakesAt(world.items) : [0, 0];
     const fitted = parts.filter((i) => i.holder === IN_BOAT).slice(0, needs);
     const tick = `<b>${icon('tick')}</b>`;

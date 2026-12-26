@@ -5,9 +5,9 @@
  * Nothing here knows who anybody will be, and no match seed comes near it.
  */
 import type { World } from './sim/game';
-import { seatsFor } from './sim/balloon';
+import { regularRadio, seatsFor } from './sim/balloon';
 import { lockOf } from './sim/island';
-import type { NightName } from './sim/twists';
+import type { MatchNight, NightName } from './sim/twists';
 import type { LockKind } from './sim/vaulthouse';
 
 interface Card {
@@ -43,7 +43,13 @@ export const card = (night: Night): Card => CARDS[night];
 const isNight = (name: unknown): name is Night => NIGHTS.includes(name as Night);
 /** Whether that night can come with so many players: a small room has no second way out. */
 export const comes = (night: Night, seats: number): boolean => card(night).twist !== 'balloon' || seatsFor(seats) > 0;
-export const inDeck = (seats = 8): Night[] => NIGHTS.filter((n) => card(n).on && comes(n, seats));
+export const inDeck = (seats = 8): Night[] => NIGHTS.filter((n) => card(n).on && comes(n, seats) && (n !== 'plain' || !regularRadio(seats)));
+
+/** With a radio, the otherwise plain draw is Balloon. Quiet remains available to the host and to newcomers. */
+export function matchNight(night: Night, seats: number): MatchNight {
+  const { twist } = card(night);
+  return { twist: twist === 'balloon' ? undefined : twist, radio: night === 'balloon' || (regularRadio(seats) && night !== 'plain' && night !== 'chaos' && night !== 'rowboat') };
+}
 
 /** `?night=slides` always gives that one, for tests and pictures. The older `?twist=` and `?escape` do the same. */
 export function askedNight(search = typeof location === 'undefined' ? '' : location.search): Night | undefined {
@@ -57,7 +63,7 @@ export function askedNight(search = typeof location === 'undefined' ? '' : locat
 
 /** What a match was, for somebody who only saw it. */
 export const nightOf = ({ twist, map, out }: Pick<World, 'twist' | 'map' | 'out'>): Night =>
-  NIGHTS.find((n) => card(n).twist && card(n).twist === (out ? 'balloon' : twist?.name)) ?? NIGHTS.find((n) => card(n).house && card(n).house === lockOf(map)) ?? 'plain';
+  NIGHTS.find((n) => card(n).twist && card(n).twist === twist?.name) ?? NIGHTS.find((n) => card(n).house && card(n).house === lockOf(map)) ?? (out ? 'balloon' : 'plain');
 
 const hasRiddle = (n: Night) => !!card(n).house;
 /** So many nights without a riddle there may be in a row. */

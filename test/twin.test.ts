@@ -10,7 +10,7 @@ import * as island from '../src/sim/island';
 import { PLACES, makeRng, movable, setMovable } from '../src/sim/island';
 import { Physics } from '../src/sim/physics';
 import { loadGame, saveGame, type Saved } from '../src/sim/save';
-import { looseSolids, type TwistName } from '../src/sim/twists';
+import { looseSolids, type MatchNight } from '../src/sim/twists';
 import { LONG, sameLuck } from './play';
 
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -72,8 +72,8 @@ function borrowed(game: Game): string[] {
   return [...found];
 }
 
-const NIGHTS: [seed: number, players: number, seconds: number, twist?: TwistName][] = LONG
-  ? [[1, 4, 900, 'drop'], [2, 5, 900, 'rowboat'], [3, 6, 900, 'beast'], [4, 7, 900, 'parrots'], [5, 8, 900], [6, 3, 900, 'drop'], [8, 5, 900, 'beast']]
+const NIGHTS: [seed: number, players: number, seconds: number, twist?: MatchNight][] = LONG
+  ? [[1, 4, 900, 'drop'], [2, 5, 900, 'rowboat'], [3, 6, 900, 'beast'], [4, 7, 900, 'parrots'], [5, 8, 900], [6, 3, 900, 'drop'], [8, 5, 900, 'beast'], [9, 6, 900, { twist: 'drop', radio: true }]]
   : [[1, 4, 60, 'drop'], [3, 6, 100, 'beast']];
 
 it.each(NIGHTS)('a saved match goes on like the one it was saved from: night %i, %i players', (seed, players, seconds, twist) => {

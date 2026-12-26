@@ -928,7 +928,8 @@ export class Story {
     for (const p of w.players) {
       if (p.role === 'killer') this.say(p.id, WAKE[w.killerLook], 6, {}, 1, 14);
       else if (w.duel) this.clue(p);
-      else this.say(p.id, p.role === 'traitor' ? DEAL : tonight ?? OPENING, 6, { n: friends }, w.out ? 10 : 1.2, 14);
+      // A private bargain must arrive before the night announcement replaces it.
+      else this.say(p.id, p.role === 'traitor' ? DEAL : tonight ?? OPENING, 6, { n: friends }, w.out && !(tonight && p.role === 'traitor') ? 10 : 1.2, 14);
       if (tonight && p.role !== 'survivor') this.later.push({ to: p.id, line: p.role === 'killer' ? FOR_HIM[tonight] ?? tonight : tonight, at: w.time + (p.role === 'killer' ? w.killerWait + 1 : 10) });
     }
   }

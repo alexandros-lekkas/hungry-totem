@@ -120,6 +120,7 @@ describe('the card before a match', () => {
     expect(signs('survivor')).toMatch(/<span><em>sign 1<\/em><\/span><span><em>.+<\/em><svg.+<em>sign 2/);
     expect(signs('traitor')).toBe(signs('survivor'));
     expect(html('survivor', 2)).toContain('<small>Go.</small>');
+    expect(html('traitor', 2)).toContain('<small>Two ways out</small>');
     expect(html('killer', 2)).toBe(html('killer', 1));
     for (const role of ['survivor', 'traitor', 'killer']) expect(html(role, 1)).not.toMatch(/<small>|class="ways"/);
   });

@@ -7,6 +7,7 @@ import { GuestSession, HostSession, type Session } from '../src/net/session';
 import { MOST_INPUTS, writeKeys, type PackedInput } from '../src/net/wire';
 import { TICK, idleInput, type Input } from '../src/sim/game';
 import { physicsReady } from '../src/sim/physics';
+import * as nights from '../src/nights';
 import { FakeNet, tickAlone } from './fakenet';
 import { sameLuck } from './play';
 import { sealed } from './sealing';
@@ -123,10 +124,15 @@ describe('a guest', () => {
     }
   });
 
-  it('is looked after while away: friends are told, and nothing is thrown away', () => {
+  it('is looked after while away: friends are told, and nothing is thrown away', ({ onTestFinished }) => {
+    // Keep this island whatever the previous room played.
+    const island = vi.spyOn(nights, 'nextIsland').mockReturnValue(32330138859);
+    onTestFinished(() => island.mockRestore());
     const { host, all, g: [a, b] } = match(2);
     const seat = a.session!.me;
     const { world } = host.host.game;
+    // A rope makes anyone drop what they carry. Here we check what the stand-in chooses to do.
+    world.nooses = [];
     const p = world.players[seat];
     p.role = 'traitor';
     if (host.host.game.killer === undefined) world.players[4].role = 'killer';

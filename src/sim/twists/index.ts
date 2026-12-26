@@ -19,6 +19,8 @@ export const TWISTS = ['drop', 'rowboat', 'beast', 'parrots', 'chaos'] as const;
 export type TwistName = (typeof TWISTS)[number];
 /** What a night can be called. The radio and the balloon are no twist: they have a place of their own in the world (balloon.ts). */
 export type NightName = TwistName | 'balloon';
+/** A single attraction for a rehearsal, or the host's whole choice for a new match. */
+export type MatchNight = NightName | { twist?: TwistName; radio: boolean };
 export type Twist = Drop | Rowboat | Beast | Parrots | Chaos;
 /** What tonight has of this kind. One night has several things at once (chaos.ts). */
 export const twistOf = <N extends TwistName>({ twist }: Pick<World, 'twist'>, name: N): Extract<Twist, { name: N }> | undefined =>

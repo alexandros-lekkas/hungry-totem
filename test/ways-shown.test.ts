@@ -1,6 +1,6 @@
 /** The page before a match promises only what this match has. */
 import { describe, expect, it, vi } from 'vitest';
-import { NIGHTS, card } from '../src/deck';
+import { NIGHTS, card, matchNight } from '../src/deck';
 import { ways } from '../src/hud-ways';
 import { fillWithBots } from '../src/net/lobby';
 import { seatsFor } from '../src/sim/balloon';
@@ -14,10 +14,10 @@ const KINDS = NIGHTS.filter((n, i) => NIGHTS.findIndex((o) => card(o).twist === 
 describe('the ways on the page before a match', () => {
   it.each([2, 3, 5, 8])('are those there are, for %i players on every kind of night', (seats) => {
     for (const night of KINDS) {
-      const { world } = new Game(fillWithBots([{ name: 'Ann', look: 0, bot: false }], seats), 7, 3, undefined, undefined, card(night).twist);
+      const { world } = new Game(fillWithBots([{ name: 'Ann', look: 0, bot: false }], seats), 7, 3, undefined, undefined, matchNight(night, seats));
       expect(world.players.length, night).toBe(seats);
       const shown = ways(world);
-      const flies = night === 'balloon' && seats >= 5;
+      const flies = seats >= 5 && (seats <= 6 || night === 'balloon') && !['plain', 'rowboat', 'chaos'].includes(night);
       expect([night, shown.map((w) => w.name)]).toEqual([night, flies ? ['Boat', 'Balloon'] : ['Boat']]);
       expect(flies).toBe(!!world.out);
       expect(count(shown[0].needs)).toBe(world.items.filter(isPart).length);

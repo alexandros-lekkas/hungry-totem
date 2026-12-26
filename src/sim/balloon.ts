@@ -5,7 +5,7 @@
  * boat. It holds one, or two in a big room. His knife lets air out, the burner puts it back. Whoever flies is saved, but the
  * crew has only won once the boat gets away too (`crewAway`).
  *
- * Only on a night called 'balloon' (nights.ts). On any other there is no `world.out`, and nothing here runs or draws a random number.
+ * Without `world.out` nothing here runs or draws a random number.
  */
 import { IN_BOAT, isPart, type Game, type Input, type Item, type Player, type World } from './game';
 import { atan2, cos, hypot, sin } from './exact';
@@ -42,8 +42,12 @@ export interface Balloon {
   flares: number;
 }
 
+/** Up to this room size, a single passenger can leave on any regular night. */
+const EVERY_NIGHT = 6;
+export const regularRadio = (players: number): boolean => players >= 5 && players <= EVERY_NIGHT;
+
 /** Small rooms have no second way out: there one seat is half the crew. */
-export const seatsFor = (players: number): number => (players < 5 ? 0 : players < 7 ? 1 : 2);
+export const seatsFor = (players: number): number => (players < 5 ? 0 : regularRadio(players) ? 1 : 2);
 /** The radio wakes when so many parts are still missing. */
 const WAKES = 1;
 /** How many parts are in the boat of those the radio waits for. */

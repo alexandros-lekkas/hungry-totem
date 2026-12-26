@@ -3,7 +3,7 @@
  */
 import { EMOTES, EMOTE_PAUSE } from '../sim/emotes';
 import { MAX_PLAYERS, type Game, type Seat } from '../sim/game';
-import { Deck, card, inDeck, nightOf } from '../deck';
+import { Deck, card, inDeck, matchNight, nightOf } from '../deck';
 import { booming, hanging, nextIsland } from '../nights';
 import { LOCKED, lockOf } from '../sim/island';
 import { GENTLE, cleanRules, islandFor, isPlain, nightIn, seatsFor, type Rules } from '../rules';
@@ -1402,7 +1402,6 @@ export class Lobby {
     seats.forEach((s, i) => Object.assign(s, { waits: waiting.includes(keys[i]), owed: owed.has(keys[i]) }));
     const { map } = this;
     const { tonight } = this;
-    const { twist } = card(tonight);
     this.deck.took(tonight);
     const kegs = booming(this.here.map((m) => m.quiet ?? 0));
     for (const { member } of this.guests.values()) lessNew(member);
@@ -1418,7 +1417,7 @@ export class Lobby {
     this.host?.end();
     this.tookOver = false;
     this.readBy.clear();
-    const host: HostSession = (this.host = new HostSession(all, peers, 0, seed, (peer, bytes) => this.link.toss(peer, bytes), map, (info) => this.spread(host, info), chance, islandFor(this.rules, all.length), undefined, twist, undefined, this.rules.killer));
+    const host: HostSession = (this.host = new HostSession(all, peers, 0, seed, (peer, bytes) => this.link.toss(peer, bytes), map, (info) => this.spread(host, info), chance, islandFor(this.rules, all.length), undefined, matchNight(tonight, all.length), undefined, this.rules.killer));
     host.kegs(kegs).nooses(hanging(kegs));
     this.temper(host);
     const seatOf = (who: string) => host.world.players.findIndex((p, i) => (keys[i] ?? botKey(p.name)) === who);

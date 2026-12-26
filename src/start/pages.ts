@@ -44,7 +44,7 @@ export class Pages {
     // Which parts this boat lacks, and on a balloon night both ways, with what the second one takes. The traitor has them at the same pier.
     const both = all.length > 1 ? `<u class="ways">${all.map(({ way, sign }) => `<span>${way === 2 ? CALLS : ''}<em>${sign}</em></span>`).join('')}</u>` : '';
     const over = { 'survivor-free': `<u>${all[0].needs}</u>`, 'survivor-escape': both, 'traitor-steal': both };
-    const under = { 'survivor-escape': all[1]?.words ?? '', 'junkman-part': 'Takers lose two hearts.' };
+    const under = { 'survivor-escape': all[1]?.words ?? '', 'traitor-steal': both ? 'Two ways out' : '', 'junkman-part': 'Takers lose two hearts.' };
     const box = (this.box = Object.assign(document.createElement('div'), { id: 'pages' }));
     box.innerHTML = `<ul id="shows">${showRow(who, document.body.classList.contains('fingers'), over, under)}</ul>
       <footer><div id="ready-place" data-ready></div><button class="btn main" id="next" type="button"><span>Ready</span>${RING}</button></footer>`;

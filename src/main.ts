@@ -41,7 +41,7 @@ import { lookOut } from './sim/arrive';
 import { wakesUp } from './sim/balloon';
 import { Game, MAX_PLAYERS, REVEAL_TIME, TICK, idleInput, type GameEvent, type Role } from './sim/game';
 import { BOAT, BRIDGES, CANNONS, DECOR, FALLS, HIDING_SPOTS, LOCKED, LOCKS, PIER, PLACES, ROADS, ROOFS, SPARE, SPOTS, STREAMS, dist, landHeight, prepareIsland } from './sim/island';
-import { Deck, card } from './deck';
+import { Deck, card, inDeck, matchNight } from './deck';
 import { askedLock, begun, booming, escaping, hanging, nextIsland, nightOver, toBang, toLearn, wanted } from './nights';
 import { engine, physicsReady } from './sim/physics';
 import { startTicker } from './ticker';
@@ -386,7 +386,7 @@ async function play(next: Session): Promise<void> {
 /** The island already standing behind the menu, for the first practice. */
 let spare: number | undefined;
 /** The deck of whoever plays alone. A room has its own. */
-const deck = new Deck(localStorage.getItem('deck'));
+const deck = new Deck(localStorage.getItem('deck'), () => inDeck(crowd()));
 const anyMap = () => {
   const { house } = card(deck.tonight(toLearn() > 0));
   const asked = map();
@@ -491,7 +491,7 @@ async function practice(role: Role): Promise<void> {
   if (!(await raiseFor(isle, islandFor({}, crowd()))) || lobby) return;
   deck.took(tonight);
   localStorage.setItem('deck', deck.saved);
-  const round = new HostSession(fillWithBots([me], crowd()), new Map(), 0, seed(), () => undefined, isle, undefined, undefined, islandFor({}, crowd()), undefined, card(tonight).twist);
+  const round = new HostSession(fillWithBots([me], crowd()), new Map(), 0, seed(), () => undefined, isle, undefined, undefined, islandFor({}, crowd()), undefined, matchNight(tonight, crowd()));
   round.kegs(booming([toBang()])).nooses(hanging(booming([toBang()])));
   // The first rounds alone are easier.
   const rounds = Number(localStorage.getItem('practised') ?? 0);

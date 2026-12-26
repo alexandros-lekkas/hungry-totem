@@ -9,7 +9,7 @@ import { HostSession } from '../src/net/session';
 import { Game, IN_BOAT, TICK, idleInput, type GameEvent, type Input, type Phase, type Seat } from '../src/sim/game';
 import { HELM, makeRng } from '../src/sim/island';
 import { physicsReady } from '../src/sim/physics';
-import type { TwistName } from '../src/sim/twists';
+import type { MatchNight } from '../src/sim/twists';
 import { saysTonight } from '../src/story';
 import { meadow, moveTo, people } from './play';
 
@@ -21,7 +21,7 @@ const SEED = 1234567891;
 const FRIENDS: Seat[] = Array.from({ length: 6 }, (_, i) => ({ name: `P${i}`, bot: false, look: i }));
 
 /** What the host sends everybody in a whole evening: before, during and after. Seat 0 is the host. */
-function evening(traitor: number, seconds: number, act: (game: Game, second: number) => void = () => undefined, press: (id: number, second: number) => Partial<Input> = () => ({}), twist?: TwistName) {
+function evening(traitor: number, seconds: number, act: (game: Game, second: number) => void = () => undefined, press: (id: number, second: number) => Partial<Input> = () => ({}), twist?: MatchNight) {
   vi.spyOn(crypto, 'getRandomValues').mockImplementation((a) => a);
   const rng = makeRng(8);
   // P5 is the killer. The traitor has signed before anybody was sent anything.
@@ -85,9 +85,9 @@ describe('a guest', () => {
     expect(same('a')).toBe(false);
   });
 
-  it('is sent the same bytes on a night with a line of its own, whoever hears that line later', () => {
+  it.each([false, true])('is sent the same bytes whoever hears the boar line later (radio %s)', (radio) => {
     // Long enough for the bargain (from second 7), the line after it (17) and the killer's (25).
-    const nights = [1, 4].map((traitor) => evening(traitor, 28, undefined, undefined, 'beast'));
+    const nights = [1, 4].map((traitor) => evening(traitor, 28, undefined, undefined, { twist: 'beast', radio }));
     const events = (n: number, peer: string) => read(nights[n].sent.get(peer)!, nights[n].host.match).events;
     const lines = (n: number, peer: string) => events(n, peer).filter((e) => e.type === 'tip' && saysTonight(e.text));
     for (const peer of ['a', 'b', 'c', 'd']) expect(lines(0, peer), peer).toHaveLength(1);

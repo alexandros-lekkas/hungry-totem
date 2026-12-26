@@ -39,7 +39,7 @@ import { Whistle, type Horn } from './cargo';
 import { Gunner, type Cannon } from './cannon';
 import { Vaults, barred, caged, firstVaults, shelfOf, vaultSolids, type Vault } from './vaults';
 import { made } from './twists/chaos';
-import { Twists, firstTwist, looseSolids, type NightName, type Twist } from './twists';
+import { Twists, firstTwist, looseSolids, type MatchNight, type Twist } from './twists';
 import { Flight, seatsFor, wakesFor, wakesUnder, type Balloon } from './balloon';
 import { UPRIGHT, strikers, type Prop, type Quat } from './props';
 import { joined, stranded } from './stranded';
@@ -442,7 +442,7 @@ export class Game {
 
   /** `still`: only to be looked at, behind the menu. Nobody has a place in it and nothing can move. */
   /** Guests are told `map` but never `seed`, which would give the roles away. `killer`: the one the host asked for. */
-  constructor(seats: Seat[], seed: number, map = seed, chance?: () => number, size = sizeFor(seats.length), twist?: NightName, still = false, duel?: Duel, killer?: KillerLook) {
+  constructor(seats: Seat[], seed: number, map = seed, chance?: () => number, size = sizeFor(seats.length), night?: MatchNight, still = false, duel?: Duel, killer?: KillerLook) {
     buildIsland(map, size);
     // Drawn now, so that no frame waits for it later.
     joined(0, 0);
@@ -468,8 +468,9 @@ export class Game {
     // One was drawn all the same, so that everything else lies where this seed always puts it.
     if (killer) this.world.killerLook = killer;
     if (duel) this.readyDuel(duel);
-    if (twist === 'balloon') this.world.out = seatsFor(seats.length) ? this.flight.begin() : undefined;
-    else if (twist) this.world.twist = firstTwist(twist, this.world.items);
+    const { twist, radio } = typeof night === 'object' ? night : { twist: night === 'balloon' ? undefined : night, radio: night === 'balloon' };
+    if (radio && seatsFor(seats.length)) this.world.out = this.flight.begin();
+    if (twist) this.world.twist = firstTwist(twist, this.world.items);
     if (LOCKS.length) {
       this.world.vaults = firstVaults(this.world.items, map);
       this.world.vaults.forEach((v, i) => Object.assign(this.world.items[v.item], shelfOf(LOCKS[i])));
