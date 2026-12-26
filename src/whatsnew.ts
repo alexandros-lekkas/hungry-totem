@@ -67,14 +67,13 @@ export class WhatsNew {
   }
   /** Only now, a few versions at a time, and a picture only when it is nearly in sight. Its place is kept, so nothing jumps; until it comes, or without a line, the words are enough. */
   private fill(): void {
-    let any = false;
     const near = new IntersectionObserver((seen) => {
       for (const { target, isIntersecting } of seen) if (isIntersecting) {
         near.unobserve(target);
         const img = Object.assign(new Image(960, 540), { alt: '', decoding: 'async' });
-        img.onload = () => { any = true; this.roll.classList.remove('bare'); target.append(img); };
-        // Not one of them came: no empty frames then.
-        img.onerror = () => { if (!any) this.roll.classList.add('bare'); };
+        img.onload = () => { target.append(img); };
+        // Hide only the failed picture, so later releases can still load.
+        img.onerror = () => { target.remove(); };
         img.src = `/news/${(target as HTMLElement).dataset.of}.webp`;
       }
     }, { root: this.roll, rootMargin: '1000px 0px' });

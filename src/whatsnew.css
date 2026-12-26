@@ -57,8 +57,6 @@ body:has(#tidings:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
 #tidings .shots:has(> :nth-child(2):last-child) > div { grid-column: auto; }
 #tidings img { position: absolute; inset: -1px; width: calc(100% + 2px); height: calc(100% + 2px); object-fit: cover; border-radius: 5px; }
 #tidings .end { height: 1px; }
-/* Without a line: the words alone. */
-#tidings .bare .shots { display: none; }
 #tidings > .btn.round { position: fixed; top: var(--t); right: var(--r); }
 
 @media (max-aspect-ratio: 11/10) {
@@ -118,4 +116,14 @@ body:has(#tidings:not([hidden])) #menu > :not(#scene) { visibility: hidden; }
   #tidings:not([hidden]) .banner { animation: ui-drop 0.4s var(--ui-spring); }
   #fresh.lit .lamp { animation: fresh-glow 2.8s ease-in-out infinite; }
   @keyframes fresh-glow { 50% { opacity: 0.8; } }
+}
+#tidings .shots:empty { display: none; }
+#tidings .head a { min-height: 44px; display: inline-flex; align-items: center; }
+#tidings section { margin-bottom: clamp(44px, 7vh, 76px); }
+#tidings .shots { margin-top: 24px; }
+@media (min-width: 1000px), (min-aspect-ratio: 16/9) {
+  #tidings .body:has(.shots:not(:empty)) { display: grid; grid-template-columns: 1.1fr 1fr; gap: 0 34px; grid-template-rows: auto 1fr; }
+  #tidings .body .shots:not(:empty) { grid-area: 1 / 2 / 3; gap: 20px; align-self: start; margin-top: 6px; }
+  #tidings .body .shots:not(:empty) { grid-template-columns: minmax(0, 1fr); }
+  #tidings .rest { place-self: start; }
 }
