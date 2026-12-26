@@ -46,7 +46,8 @@ it('gives the killer on the ground his jump button, and a press there jumps', as
   expect(pressed).toContain('Space');
   k.limp = 0;
   touch.update(w, k.id);
-  expect(jump.dataset.word).toBe('');
+  // Once he is up, the ordinary word replaces “Get up”.
+  expect(jump.dataset.word).toBe('Jump');
   // Nobody else can do anything about it, so nothing asks them to.
   s.limp = 1.5;
   touch.update(w, s.id);
