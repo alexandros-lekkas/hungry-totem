@@ -517,14 +517,16 @@ export class Voice {
   }
 
   private save(): void {
-    try { localStorage.setItem('voice', this.on ? (this.muted ? 'muted' : 'on') : ''); } catch { /* It is only not remembered. */ }
+    try { localStorage.setItem('voice', this.on && this.problem !== 'refused' ? (this.muted ? 'muted' : 'on') : ''); } catch { /* It is only not remembered. */ }
   }
 
   /** Needs a room: nobody is asked for a microphone in the menu. */
   private async begin(): Promise<void> {
     if (!this.on || !this.room || !this.wokeAt) return;
     this.wake();
-    if (this.mic?.readyState !== 'live') await this.take();
+    // Changing rooms is not another invitation to ask for a refused microphone.
+    if (this.problem === 'refused') this.session('playback');
+    else if (this.mic?.readyState !== 'live') await this.take();
   }
 
   private end(): void {
@@ -532,7 +534,7 @@ export class Voice {
     this.drop();
     this.send();
     for (const f of this.friends.values()) this.unhear(f);
-    this.problem = '';
+    if (!this.on || this.problem !== 'refused') this.problem = '';
     void this.ctx?.close().catch(() => undefined);
     this.ctx = this.out = this.ears = undefined;
     this.listens = undefined;
@@ -591,6 +593,7 @@ export class Voice {
       const name = (e as DOMException)?.name;
       this.problem = name === 'NotAllowedError' || name === 'SecurityError' ? 'refused' : 'missing';
     }
+    this.save();
     this.tellAll();
     this.show();
   }
@@ -1119,7 +1122,7 @@ export class Voice {
     const busy = document.body.classList;
     const quiet = !session || byId('pause')?.hidden === false || (session.world.phase === 'over' && !busy.contains('showing') && !busy.contains('reeling'));
     this.ask.hidden = !(this.asked && tape) && !(quiet && this.on && !!this.mic && settings.clips === undefined && others && toLearn() === 0);
-    const key = [state, waits, this.shut, !!this.mic, !!this.room, !!session, others, offered, tape].join();
+    const key = [state, this.problem, waits, this.shut, !!this.mic, !!this.room, !!session, others, offered, tape].join();
     if (key === this.drawn) return;
     this.drawn = key;
     const label = { off: 'Voice off', mic: 'Voice on', ask: waits ? 'Touch to talk' : 'Allow the microphone', no: this.problem === 'refused' ? 'Microphone blocked' : 'No microphone' }[state];
@@ -1134,6 +1137,7 @@ export class Voice {
       if (round) b.setAttribute('aria-label', label);
       b.setAttribute('aria-pressed', String(this.on && !waits));
       b.style.opacity = waits ? '0.6' : '';
+      if (b === this.switches[0]) b.dispatchEvent?.(new Event('change'));
     }
     // Alone there is nobody to talk to.
     if (this.switches[1]) this.switches[1].hidden = !this.room;

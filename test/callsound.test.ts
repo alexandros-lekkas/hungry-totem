@@ -52,3 +52,22 @@ it('is one with a microphone, also when it was refused at first', async () => {
   await voice.take();
   expect([voice.problem, !!voice.mic, session.type]).toEqual(['', true, 'play-and-record']);
 });
+
+it('keeps listening after a refusal without asking again in the next room', async () => {
+  const memory = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (key: string) => memory.get(key), setItem: (key: string, value: string) => memory.set(key, value) });
+  const v = voice as typeof voice & { on: boolean; begin(): Promise<void>; end(): void };
+  answer = 'no';
+  v.turn(true);
+  await settled();
+  expect(v.on).toBe(true);
+  expect(memory.get('voice')).toBe('');
+  v.end();
+  answer = 'yes';
+  await v.begin();
+  expect(v.mic).toBeUndefined();
+  expect(session.type).toBe('playback');
+  await v.take();
+  expect(v.mic).toBeDefined();
+  expect(memory.get('voice')).toBe('on');
+});

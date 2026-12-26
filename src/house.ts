@@ -12,6 +12,7 @@ import { CHAOS, cleanRules, keepRules, nightIn, nightsToChoose, sameRules, seats
 import { facePicture, fit } from './screens';
 import type { KillerLook } from './sim/game';
 import { says, telling } from './told';
+import { capOf } from './settings';
 import { beside, icon, deeper } from './ui';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -85,7 +86,14 @@ export class HouseBoard {
       this.back();
     }, { capture: true });
     this.small.onclick = () => this.open();
-    telling($('told'), $('lobby'));
+    const voice = $('lobby').querySelector<HTMLElement>('.row .voice');
+    const problem = () => voice?.dataset.mic === 'no' ? `${voice.ariaLabel}|You can still listen.` : '';
+    const hint = telling($('told'), $('lobby'), problem);
+    if (!voice) return;
+    // Permission can come back long after the pointer has left the button.
+    const update = () => { says(voice, problem() || 'Voice|Talk with friends. In the match only nearby.'); hint.show(); };
+    voice.addEventListener('change', update);
+    update();
   }
 
   get isOpen(): boolean { return !this.box.hidden; }
@@ -330,9 +338,10 @@ export class HouseBoard {
     small.ariaLabel = `${mine ? 'Change the match: ' : ''}${all.map(([, name]) => name).join(', ')}`;
     if (all.length) tells(small, all[0][1], all[0][2]);
     small.replaceChildren(...all.map(([look, name, tell]) => { const i = tells(make('i', '', look), name, tell); i.dataset.name = name; return i; }), ...(all.length === 1 ? [Object.assign(make('span'), { textContent: all[0][1] })] : []));
-    for (const [thing, name, words] of [['.voice', 'Voice', 'Talk with friends. In the match only nearby.'], ['.wave', 'Emotes', 'Press for one, hold to choose.']]) {
-      const b = document.querySelector<HTMLElement>(`#lobby .row ${thing}`);
-      if (b) tells(b, name, words);
+    const wave = document.querySelector<HTMLElement>('#lobby .row .wave');
+    if (wave) {
+      const key = capOf('KeyB', () => '');
+      tells(wave, 'Emotes', !document.body.classList.contains('fingers') && /^[A-Z0-9]$/.test(key) ? `Press for one. Hold ${key} to choose.` : 'Press for one, hold to choose.');
     }
   }
 }
