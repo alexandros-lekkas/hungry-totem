@@ -40,7 +40,7 @@ function climb(who: string, up: boolean, sprint: boolean): number {
   return (100 * pace.slice(1).reduce((sum, v, i) => sum + Math.abs(v - pace[i]), 0)) / (pace.length - 1);
 }
 
-for (const who of ['friend', 'fisherman', 'clown', 'hermit']) for (const up of [true, false]) {
+for (const who of ['friend', 'fisherman', 'clown', 'hermit', 'junkman']) for (const up of [true, false]) {
   it(`${who} goes ${up ? 'up' : 'down'} the stairs without a jerk at every step`, () => {
     for (const sprint of [false, true]) expect(climb(who, up, sprint)).toBeLessThan(3.5);
   });
@@ -70,7 +70,7 @@ function hand(as: 'host' | 'friend', killer: string): number {
   game.physics.free();
   return Math.max(...jumps);
 }
-for (const who of ['fisherman', 'clown', 'hermit']) it(`a friend sees the whole blow of the ${who}`, () => {
+for (const who of ['fisherman', 'clown', 'hermit', 'junkman']) it(`a friend sees the whole blow of the ${who}`, () => {
   const [host, friend] = [hand('host', who), hand('friend', who)];
   expect(friend).toBeLessThan(1.5 * host);
 });

@@ -21,7 +21,7 @@ const stander = (killer: boolean) => ({
 }) as unknown as Player;
 
 describe('planted feet', () => {
-  it.each(['0', 'fisherman', 'clown', 'hermit'])('do not swivel or slide while %s turns on the spot', (who) => {
+  it.each(['0', 'fisherman', 'clown', 'hermit', 'junkman'])('do not swivel or slide while %s turns on the spot', (who) => {
     const ground = Motion.ground;
     Motion.ground = () => 0;
     try {
@@ -53,7 +53,7 @@ describe('planted feet', () => {
     }
   });
 
-  it.each(['fisherman', 'clown', 'hermit'])('of %s point where he walks, and the heel comes down first', (who) => {
+  it.each(['fisherman', 'clown', 'hermit', 'junkman'])('of %s point where he walks, and the heel comes down first', (who) => {
     const ground = Motion.ground;
     Motion.ground = () => 0;
     try {

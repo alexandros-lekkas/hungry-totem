@@ -15,7 +15,7 @@ const DT = 1 / 60;
 const FOOT = 11;
 /** Millimetres in one picture, and metres a second from one picture to the next. Killers are that much bigger. */
 const [SLIP, JERK] = [8, 6.5];
-const ALL = ['0', '1', '2', '3', '4', '5', '6', '7', 'fisherman', 'clown', 'hermit'];
+const ALL = ['0', '1', '2', '3', '4', '5', '6', '7', 'fisherman', 'clown', 'hermit', 'junkman'];
 
 beforeAll(async () => {
   await bodies();
