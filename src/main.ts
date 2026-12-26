@@ -84,6 +84,10 @@ import './upright.css';
 const params = new URLSearchParams(location.search);
 // Before the first shader is made. Without it the game is drawn as on high.
 if (ULTRA) await import('./render/ultra').then((m) => m.default(tools)).catch((error) => note('ultra', { error: String(error) }));
+// On a phone, let the page present the menu between module evaluation,
+// creating the GL context and constructing the live set.
+const touchStart = navigator.maxTouchPoints > 0;
+if (touchStart) await breathe();
 let view: View;
 try {
   view = new View($<HTMLCanvasElement>('view'));
@@ -92,6 +96,7 @@ try {
   $('note').textContent = 'This browser has 3D graphics (WebGL) turned off. Turn on hardware acceleration or try another browser.';
   throw error;
 }
+if (touchStart) await breathe();
 const hud = new Hud();
 const quiet = new Quiet();
 hud.see = (x, y, z) => view.spot(x, y, z);
@@ -102,6 +107,7 @@ const sound = new Sound();
 /** What there is to see while the island is built. */
 const waiting = new Loading();
 /** The live sets behind the menu, the room and the results. */
+if (touchStart) await breathe();
 const stage = new Stage(view);
 
 /** The best moments, after a match. */

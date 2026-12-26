@@ -4,7 +4,7 @@ import { shining, wear } from './belt';
 import { oneName, type NameBox } from './onename';
 import { Gulp } from './gulp';
 import * as THREE from 'three';
-import { tilesReady } from './tiles';
+import { TILE_UNIFORMS, tilesReady } from './tiles';
 import { lieAt } from './bridges';
 import { calling } from './calling';
 import { GONE, IN_BOAT, ON_GROUND, REACH, isPart, type Player, type World } from '../sim/game';
@@ -301,6 +301,12 @@ export class View {
     LIFT.lamps?.(this);
     // Whoever I am, and who sits at the fire behind the menu (stage.ts).
     setTimeout(() => sculptAhead([...new Set([lookKey({ role: 'survivor', look: Number(localStorage.getItem('look')) || 0 }, 'clown'), '5', '3', '1', '4'])]));
+    // Upload the texture array as soon as its pixels arrive. Otherwise the
+    // first lobby draw pays for 10 MB of copies and mipmaps all at once.
+    if (PHONE) void tilesReady.then(() => {
+      const tiles = TILE_UNIFORMS.tiles.value;
+      if (tiles.image.data && !this.renderer.getContext().isContextLost()) this.renderer.initTexture(tiles);
+    });
     this.fit = new Fit(this.renderer, this.moon, this.post, canvas);
     this.resize();
     canvas.addEventListener('webglcontextlost', () => this.land.forget());
