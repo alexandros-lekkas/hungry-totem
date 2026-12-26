@@ -728,7 +728,7 @@ export class Hud {
     const as = worn ? `<div>You look like ${safe(twin?.name ?? 'them')}<small>${key('KeyF')}${key('Click')}${this.touch ? 'Tap the face to take it off' : 'Take it off'}</small></div>`
       : p.guise === UNSEEN ? `<i>${pic('plants')}</i><div>${settled ? 'Only your eyes show<small>while you stand still' : 'Stand still<small>Anyone who saw you still knows'}</small></div>`
       // What he is. Somebody within a leap who comes no closer: the key for it, and nothing else.
-      : lies ? (this.claws.out(world, p) ? `<i>${pic('swipe')}</i><div>Burst out<small>${key('Click')}</small></div>` : '')
+      : lies ? (this.claws.out(world, p) && world.lesson?.step !== 'lure' ? `<i>${pic('swipe')}</i><div>Burst out<small>${key('Click')}</small></div>` : '')
       // No word: his eyes shine on the water, and whoever watched him go under knows for long. On a phone it would lie under the ear.
       : p.guise === SUNK && !this.touch ? `<i>${pic('sea')}</i>` : '';
     this.set('as', alive ? as : '');

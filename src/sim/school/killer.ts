@@ -33,6 +33,11 @@ const THROWS = 6.5;
 const TRICK_WAIT = 4;
 /** A real part lies at least so far off, or he could not pass for it. */
 const APART = 36;
+/** The friend bends over him for so long before the hand closes, and what it costs stays for so long. */
+const BENDS = 1.3;
+const COSTS = 2;
+/** The hearts go while he is still the part, with their hands on it. Only so long after that he stands up: in a match he does it at once. */
+const HOLDS = 0.8;
 /** So near his place he may lie down. */
 const PLACE = 5;
 /** A blow this soon after he was gone, or had a face on, came out of it. */
@@ -58,8 +63,11 @@ export class Killer extends Chapter {
   private pulled = false;
   /** The friend has just lost two hearts at once. */
   private torn = false;
-  /** Somebody's hand was on him. */
-  private taken = false;
+  /** When somebody's hand was on him, or 0. */
+  private taken = 0;
+  /** For so long the friend has been bending over him. */
+  private bent = 0;
+  private beside?: Vec2;
   /** The friend was hit in this step. */
   private struck = false;
   private hid = -99;
@@ -202,15 +210,21 @@ export class Killer extends Chapter {
     ];
     if (this.look === 'junkman') {
       const lies = () => posing(this.me);
-      const place = (): Sign => ({ at: { ...spots.lie, y: spots.lie.y + 2.1 }, picture: 'take', badge: 'unseen', ...(ready() && { key: 'KeyF' as const, reach: 3 }) });
+      // The very part that the boat lacks now (lacks): that is what he turns into.
+      const part = () => this.game.world.items.find(isPart)!.kind;
+      const place = (): Sign => ({ at: { ...spots.lie, y: spots.lie.y + 2.1 }, picture: part(), ...(ready() && { key: 'KeyF' as const, reach: 3 }) });
       return [
-        { id: 'trick', say: 'They look for parts. Be a part.', help: 'Go to the sign. There, be a part.', done: () => lies() && dist(this.me, spots.lie) < PLACE, sign: () => (lies() ? undefined : place()) },
+        { id: 'trick', say: 'They need boat parts. Turn into a boat part.', help: 'Go to the sign. There, turn into a part.', done: () => lies() && dist(this.me, spots.lie) < PLACE, sign: () => (lies() ? undefined : place()) },
         {
-          id: 'lure', say: `Do not move. ${b} picks you up.`, help: `Be a part again. ${b} comes to you.`,
-          begin: () => void (this.taken = false), done: () => this.taken, sign: () => (lies() ? on(friend, 'take', { hurry: true }) : place()),
+          id: 'lure', say: `Do not move. ${b} grabs the ${part() === 'fuel can' ? 'can' : part()} and gets hurt.`, help: `Turn into a part again. ${b} comes to you.`,
+          begin: () => void (this.taken = this.bent = 0),
+          // First the hand on the part, then what it costs, and time to see both.
+          done: () => this.taken > 0 && this.now - this.taken > HOLDS + COSTS,
+          sign: () => (this.taken ? { at: lies() ? { x: this.me.x, y: this.me.y + 1.35, z: this.me.z } : { x: friend.x, y: friend.y + 1.5, z: friend.z }, picture: 'take', badge: 'no heart' }
+            : lies() && (this.bent > 0 || dist(friend, this.me) < ARM) ? { at: { x: this.me.x, y: this.me.y + 1.35, z: this.me.z }, picture: 'take' } : lies() ? on(friend, 'take', { hurry: true }) : place()),
         },
         {
-          id: 'leap', say: `Be a part again. ${b} is close: burst out.`, help: `Be a part. Look at ${b}. Then hit.`,
+          id: 'leap', say: `Again. When ${b} stops, burst out and hit.`, help: `Turn into a part. Look at ${b}. Then hit.`,
           done: () => this.struck, sign: () => (lies() || this.disguised ? on(friend, 'swipe', { hurry: true }) : place()),
         },
       ];
@@ -255,7 +269,7 @@ export class Killer extends Chapter {
   override tick(): void {
     // The base throws the events away that it does not know.
     this.pulled ||= this.game.events.some((e) => e.type === 'hook' && e.hit >= 0);
-    this.taken ||= this.game.events.some((e) => e.type === 'sound' && e.name === 'snap');
+    if (!this.taken && this.game.events.some((e) => e.type === 'sound' && e.name === 'snap')) this.taken = this.now;
     super.tick();
   }
 
@@ -286,6 +300,9 @@ export class Killer extends Chapter {
       if (!['guard', 'floored'].includes(step) && prey.status !== 'up') Object.assign(prey, { status: 'up', hp: 3, bleed: 0, hold: 0, safe: 2 });
     }
     this.lacks();
+    if (step !== 'lure' || !posing(me)) [this.bent, this.beside] = [0, undefined];
+    // Down on a knee, with both hands at it.
+    else if (this.bent > 0) friend.hold = this.bent;
     if (this.free) return this.wakes();
     if (prey.status === 'down') prey.bleed = 30;
     // With nobody on their feet a match is over, so this one never falls. One heart is gone for a moment, and grows back.
@@ -299,6 +316,13 @@ export class Killer extends Chapter {
     }
     // Their light would find the Hermit before he has struck once.
     prey.lantern = friend.lantern = !(this.look === 'hermit' && ['trick', 'ambush'].includes(step));
+    // Both hands at the part, and nothing else in them.
+    if (this.bent > 0) friend.lantern = false;
+    if (this.bent > BENDS) {
+      if (!this.taken) game.events.push({ type: 'sound', name: 'snap', x: me.x, z: me.z });
+      this.taken ||= this.now;
+      friend.hp = 1;
+    }
     // Before he hunts the first one nobody loses anything.
     if (['walk', 'hear', 'find'].includes(step)) prey.hp = 3;
     // Nor while he learns his trick: the last heart is for the bush.
@@ -379,10 +403,19 @@ export class Killer extends Chapter {
       if (dist(friend, past) < 1.6) this.toA = !this.toA;
       go(past);
     } else if (step === 'lure' && posing(me)) {
-      go(me, 1.3);
-      if (dist(friend, me) > 3) return;
+      // Beside it as he sees it, or the part would hide their hands.
+      // The place is chosen once: he may look about meanwhile.
+      this.beside ??= dist(friend, me) < 2.4 ? { x: me.x - Math.cos(me.aim) * 0.75, z: me.z + Math.sin(me.aim) * 0.75 } : undefined;
+      go(this.beside ?? me, 0.3);
+      if (dist(friend, me) > 1.6 || friend.speed > 0.6) return;
+      o.to = undefined;
       o.look = angleTo(friend, me);
-      if (reach(friend, me) < REACH * 0.8 && Math.abs(Math.sin(o.look - friend.aim)) < 0.4) o.press.push('tapUse');
+      if (reach(friend, me) < REACH * 0.8 && Math.abs(Math.sin(o.look - friend.aim)) < 0.4) this.bent += TICK;
+      if (this.bent > BENDS + HOLDS) {
+        // The same two hearts, not two more.
+        friend.hp = 3;
+        o.press.push('tapUse');
+      }
     } else if (step === 'leap' && (posing(me) || this.disguised)) {
       // Close enough to be caught, and never a hand on it.
       go(me, 2.6);

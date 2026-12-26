@@ -72,3 +72,5 @@ body:has(#card.paged:not([hidden])) #mic { top: max(16px, env(safe-area-inset-to
   #pages .btn.main { --h: 70px; min-width: 190px; }
   #ring { width: 44px; height: 44px; }
 }
+/* His own trick needs two lines and a sentence: on a phone held sideways the title would be pushed off the top. */
+@media (max-height: 420px) { #shows:has(.junkman) figure { aspect-ratio: 1.3; } }

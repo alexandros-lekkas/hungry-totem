@@ -28,7 +28,7 @@ export const CAN: Record<Who, Can[]> = {
   traitor: [{ key: 'KeyF', picture: 'whisper', word: 'Tell him' }, { key: 'KeyF', picture: 'mask', word: 'Steal' }, { key: 'KeyE', picture: 'bush', word: 'Hide' }],
   fisherman: [HIT, { key: 'KeyF', picture: 'hook', word: 'Hook' }, { picture: 'sea', badge: 'unseen', word: 'Swim' }, LISTEN],
   clown: [HIT, { key: 'KeyF', picture: 'mask', badge: 'gift', word: 'Disguise + trap' }, LISTEN],
-  junkman: [HIT, { key: 'KeyF', picture: 'take', badge: 'unseen', word: 'Be a part' }, LISTEN],
+  junkman: [HIT, { key: 'KeyF', picture: 'take', badge: 'unseen', word: 'Turn into a part' }, LISTEN],
   hermit: [HIT, { key: 'KeyF', picture: 'snare', word: 'Trap' }, { picture: 'plants', badge: 'unseen', word: 'In plants' }, LISTEN],
 };
 /** On a phone the picture is the button itself, so it needs no key. */

@@ -164,6 +164,34 @@ describe('the chapter for a new killer', () => {
     host.end();
   });
 
+  it('shows the hand on the Junkman first, then what it costs, and only then goes on', () => {
+    const host = round('junkman', 'trick');
+    const student = new Student(host);
+    play(host, () => student.press(), 60, () => lessonOf(host).step === 'lure');
+    const [me, , friend] = host.game.world.players;
+    const seen: string[] = [];
+    let [bends, holds, after] = [0, 0, 0];
+    play(host, () => {
+      const { sign, step } = lessonOf(host);
+      if (step !== 'lure') return student.press();
+      if (friend.hp === 3 && friend.hold > 0) bends += TICK;
+      if (friend.hp === 1) after += TICK;
+      if (friend.hp === 1 && posing(me)) holds += TICK;
+      const now = `${friend.hp} ${sign?.picture} ${sign?.badge ?? ''}`.trim();
+      if (seen.at(-1) !== now) seen.push(now);
+      return student.press();
+    }, 60, () => lessonOf(host).step === 'leap');
+    expect(seen).toEqual(['3 take', '1 take no heart']);
+    expect(bends).toBeGreaterThan(1);
+    expect(after).toBeGreaterThan(1.5);
+    // The hearts go at the hand, while he is still the part, and only then he stands up.
+    expect(holds).toBeGreaterThan(0.6);
+    expect(holds).toBeLessThan(1.1);
+    // Still to be seen when the next line comes.
+    expect([friend.hp, posing(me)]).toEqual([1, false]);
+    host.end();
+  });
+
   it('waits for the Junkman who gets up too early, and for the one who leaps at nobody', () => {
     const host = round('junkman', 'trick');
     const { spots } = chapterOf(host) as unknown as { spots: Record<string, Vec2> };

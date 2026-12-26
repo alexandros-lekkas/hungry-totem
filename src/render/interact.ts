@@ -10,6 +10,7 @@ import { icon as portrait } from '../hud-icons';
 import { act, actAt, pictured } from '../acts';
 import { did, knows } from '../known';
 import { type GameEvent, type Player, type World } from '../sim/game';
+import { posing } from '../sim/gimmick';
 import { lying, swallowing } from '../sim/meal';
 import { HANDLES } from '../sim/knots';
 import { handleOf } from './knots';
@@ -471,7 +472,7 @@ export class Interact {
     const news = (o?: Offer) => {
       if (o && busy && o.on.kind !== 'person') return undefined;
       // In a chapter bushes have a step of their own, and its sign says when to use his trick.
-      if (o && p.role === 'killer' && world.lesson && !world.lesson.free && (o.key === 'F' || (o.does === 'search' && world.lesson.step !== 'search'))) return undefined;
+      if (o && p.role === 'killer' && world.lesson && !world.lesson.free && (o.key === 'F' || (o.does === 'search' && world.lesson.step !== 'search') || (o.key === 'hit' && (world.lesson.step === 'lure' || (world.lesson.step === 'leap' && !posing(p)))))) return undefined;
       if (!o || (chased && o.key !== 'Space' && !SAVES.has(o.lesson!))) return undefined;
       // What you know shows only while it fills, or when there is something else to say.
       return !knows(lessonOf(o)) || o.lesson === 'devour' || (o.share ?? 0) > 0 || o.lacks || o.ticks || o.key === 'Space' ? o : undefined;

@@ -14,7 +14,7 @@ export const SHOWS: Record<Who, Show[]> = {
   traitor: [{ clip: 'traitor-tell', word: 'Tell him', key: 'KeyF', picture: 'whisper' }, { clip: 'traitor-steal', word: 'Steal', key: 'KeyF', picture: 'mask' }, HIDE],
   fisherman: [{ clip: 'fisherman-hit', ...HIT }, { clip: 'fisherman-hook', word: 'Hook', key: 'KeyF', picture: 'hook' }, { clip: 'fisherman-swim', word: 'Swim', picture: 'sea' }],
   clown: [{ clip: 'clown-hit', ...HIT }, { clip: 'clown-trap', word: 'Disguise + trap', key: 'KeyF', picture: 'mask' }],
-  junkman: [{ clip: 'junkman-hit', ...HIT }, { clip: 'junkman-part', word: 'Be a part', key: 'KeyF', picture: 'take' }, { clip: 'junkman-burst', word: 'Burst out', key: 'Click', picture: 'swipe' }],
+  junkman: [{ clip: 'junkman-hit', ...HIT }, { clip: 'junkman-part', word: 'Turn into a boat part', key: 'KeyF', picture: 'take' }, { clip: 'junkman-burst', word: 'Burst out', key: 'Click', picture: 'swipe' }],
   hermit: [{ clip: 'hermit-hit', ...HIT }, { clip: 'hermit-trap', word: 'Trap', key: 'KeyF', picture: 'snare' }, { clip: 'hermit-plants', word: 'In plants', picture: 'plants' }],
 };
 

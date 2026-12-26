@@ -16,7 +16,8 @@ describe('the card', () => {
       expect(CAN[who].length, who).toBeGreaterThan(1);
       expect(CAN[who].length, who).toBeLessThan(5);
       for (const { picture, badge, word, key } of CAN[who]) {
-        expect(word.split(' ').length, word).toBeLessThan(4);
+        // One of four: "part" alone was misread, and it still stands on one line on the narrowest phone.
+        expect(word.split(' ').length, word).toBeLessThan(word === 'Turn into a part' ? 5 : 4);
         for (const name of [picture, badge]) if (name) expect(actAt(name), name).toBeGreaterThanOrEqual(0);
         if (key) expect(DEEDS).toContain(key);
       }

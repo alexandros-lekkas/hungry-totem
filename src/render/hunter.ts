@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import './hunter.css';
 import { LEAVES } from './leaves';
 import { face, hasIcon, icon, pic } from '../hud-icons';
-import { type GameEvent, type KillerLook, type Player, type World, type SoundName } from '../sim/game';
+import { isPart, type GameEvent, type KillerLook, type Player, type World, type SoundName } from '../sim/game';
 import { clamp, dist, landHeight, storey } from '../sim/island';
 import { LOUD, treads } from '../sim/noise';
 import { nooseOf } from '../sim/noose';
@@ -224,7 +224,11 @@ export class Hunter {
       this.hp[i] = q.hp;
       if (was === undefined || q === k || q.hp >= was || dist(q, k) > 12) return;
       this.slashUntil = time + 2.2;
-      this.set('prey', `<div class="${q.hp <= 0 ? 'done' : ''}">${icon(face(q.look))}<span>${[0, 1, 2].map((n) => `<i class="${n === q.hp ? 'torn' : ''}">${icon(n < q.hp ? 'heart' : 'no heart')}</i>`).join('')}</span></div>`);
+      // The lesson of the Junkman: not his claw did it but their own hand, on the part that he was.
+      const part = world.lesson?.step === 'lure' && world.items.find(isPart);
+      const why = part ? `<b class="what">${pic('take')}</b><b class="what">${pic(part.kind)}</b>` : '';
+      this.set('prey', `<div class="${q.hp <= 0 ? 'done' : ''}">${icon(face(q.look))}${why}<span>${[0, 1, 2].map((n) => `<i class="${n === q.hp ? 'torn' : ''}">${icon(n < q.hp ? 'heart' : 'no heart')}</i>`).join('')}</span></div>`);
+      if (part) return void (this.slashUntil = time + 3);
       const cut = this.part('slash');
       cut.classList.remove('on');
       void cut.offsetWidth;
