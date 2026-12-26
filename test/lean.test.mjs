@@ -46,5 +46,5 @@ it('is a quarter smaller, and a match goes the same way to the last bit', async 
 it('says so when the engine is built in another way', () => {
   const other = Buffer.from(whole);
   for (let i; (i = other.indexOf('rawpidcontroller_')) >= 0; ) other[i + 3] = 120;
-  expect(() => lean(other)).toThrow('tools/lean.mjs');
+  expect(() => lean(other)).toThrow('rawpidcontroller');
 });
