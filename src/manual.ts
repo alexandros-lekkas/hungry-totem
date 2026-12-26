@@ -70,7 +70,7 @@ function thumbs(killer: boolean): HTMLElement {
   const box = document.getElementById('thumbs')!.cloneNode(true) as HTMLElement;
   box.className = 'shown';
   box.removeAttribute('style');
-  box.querySelectorAll('.how').forEach((e) => e.remove());
+  box.querySelectorAll('.how, .pocket').forEach((e) => e.remove());
   const stick = box.querySelector<HTMLElement>('.stick')!;
   stick.className = 'stick';
   stick.hidden = false;
@@ -104,6 +104,14 @@ function thumbs(killer: boolean): HTMLElement {
   box.insertAdjacentHTML('beforeend', `<div class="swipes">${icon('finger')}<strong>Look</strong></div><div class="chart">${icon('map')}<strong>Map</strong></div>`);
   const mic = document.getElementById('mic');
   if (mic && !mic.hidden && mic.checkVisibility?.() !== false) box.insertAdjacentHTML('beforeend', `<div class="talk">${icon('mic')}<strong>Talk</strong></div>`);
+  // A row of its own leaves space for every caption, even with voice on.
+  const tools = document.createElement('div');
+  tools.className = 'tools';
+  for (const name of ['talk', 'say', 'lamp', 'stop', 'chart']) {
+    const tool = box.querySelector('.' + name);
+    if (tool) tools.append(tool);
+  }
+  box.append(tools);
   return box;
 }
 

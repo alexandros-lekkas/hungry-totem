@@ -46,32 +46,37 @@ body:has(#manual:not([hidden])) :is(#pause, #mic) { visibility: hidden; }
   #manual .mouse { margin-top: calc(var(--key) * 0.6); }
 }
 
-/* Thumbs: the buttons themselves, where they are in play (touch.css). */
-#manual > #thumbs { position: absolute; inset: 0; pointer-events: none; }
-#manual #thumbs button { opacity: 1; }
-#manual #thumbs strong { position: absolute; left: 50%; bottom: -5px; translate: -50% 0; font-size: 19px; color: var(--ui-paper); text-shadow: var(--ui-cutout); }
-#manual #thumbs .stick { opacity: 1; }
-#manual #thumbs .stick > strong { left: 0; bottom: -56px; z-index: 2; }
-#manual #thumbs .stick > strong + strong { bottom: calc(67px * var(--k, 1)); white-space: nowrap; font-size: 17px; }
-#manual #thumbs .stop strong { font-size: 16px; left: auto; right: calc(100% + 5px); bottom: 15px; translate: none; }
-@media (max-width: 380px) { #manual #thumbs .stop strong { display: none; } }
-#manual #thumbs :is(.lamp, .say) strong { font-size: 16px; bottom: -11px; }
-#manual .chart { position: absolute; top: max(8px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); width: 104px; height: 104px; box-sizing: border-box; padding: 24px; border-radius: 50%; background: #3a221e; box-shadow: inset 0 0 0 4px #8b6a50; }
-#manual .chart > svg, #manual .swipes > svg { display: block; width: 100%; height: 100%; }
-#manual #thumbs .swipes > strong { bottom: auto; top: calc(100% + 6px); }
-/* As the real one stands (touch.css, voice.css). */
-#manual .talk { position: absolute; right: var(--r); bottom: calc(var(--b) + 190 * var(--u)); width: 48px; height: 48px; box-sizing: border-box; padding: 11px; border-radius: 50%; background: #3a221e; }
-#manual .talk > svg { display: block; width: 100%; height: 100%; }
-#manual #thumbs .talk > strong { bottom: -9px; font-size: 16px; }
-@media (orientation: landscape) and (max-height: 379px) { #manual .talk { top: var(--t); bottom: auto; right: calc(var(--r) + 166px); } }
-#manual .swipes { position: absolute; left: 60%; top: 34%; width: 62px; height: 62px; }
-#manual > .btn.main { position: relative; }
-.fingers #manual > .six { position: absolute; left: 50%; top: calc(max(16px, env(safe-area-inset-top)) + 72px); translate: -50% 0; width: min(340px, 44vw); font-size: 17px; }
-.fingers #manual > .btn.main { position: absolute; left: 50%; top: max(16px, calc(env(safe-area-inset-top) + 4px)); translate: -50% 0; --h: 62px; min-width: 0; font-size: 27px; }
+/* Keep the two thumbs where they play. Give the small tools a row with room for their names. */
+#manual > #thumbs { position: absolute; inset: 0; pointer-events: none; --b: max(34px, calc(env(safe-area-inset-bottom) + 24px)); }
+#manual #thumbs :is(.toss, .trick) { right: calc(var(--r) + 116 * var(--u)); bottom: calc(var(--b) + 100 * var(--u)); }
+#manual #thumbs .jump { right: calc(var(--r) + 116 * var(--u)); }
+#manual #thumbs .stick { bottom: max(98px, calc(env(safe-area-inset-bottom) + 90px)); }
+#manual #thumbs button, #manual #thumbs .stick { opacity: 1; }
+#manual #thumbs strong { position: absolute; left: 50%; top: calc(100% + 1px); translate: -50% 0; font-size: 17px; color: var(--ui-paper); text-shadow: var(--ui-cutout); }
+#manual #thumbs .stick > strong { left: 0; top: calc(66px * var(--k, 1)); z-index: 2; }
+#manual #thumbs .stick > strong + strong { top: auto; bottom: calc(68px * var(--k, 1)); }
+#manual #thumbs .tools { position: absolute; top: var(--t); right: var(--r); display: flex; justify-content: center; gap: clamp(9px, 2vw, 22px); }
+#manual #thumbs .tools > * { --s: clamp(46px, 6vw, 58px); position: relative; inset: auto; width: var(--s); height: var(--s); }
+#manual #thumbs .tools strong { font-size: 16px; }
+#manual :is(.chart, .talk) { box-sizing: border-box; padding: calc(var(--s) * 0.24); border-radius: 50%; background: #3a221e; box-shadow: inset 0 0 0 3px #8b6a50; }
+#manual :is(.chart, .talk, .swipes) > svg { display: block; width: 100%; height: 100%; }
+#manual .swipes { position: absolute; left: 50%; top: 55%; translate: -50% -50%; width: 52px; height: 52px; }
+#manual #thumbs .swipes > strong { top: calc(100% + 6px); }
+.fingers #manual { --start: max(10px, env(safe-area-inset-top)); }
+.fingers #manual > .btn.main { position: absolute; left: max(18px, env(safe-area-inset-left)); top: var(--start); --h: 58px; min-width: 0; font-size: 26px; }
+.fingers #manual > .six { position: absolute; left: 50%; top: max(calc(var(--start) + 78px), 26%); translate: -50% 0; padding: 0; width: min(358px, 62vw); font-size: 17px; }
 @media (orientation: portrait) {
-  .fingers #manual > .btn.main { left: 18px; translate: none; }
-  .fingers #manual > .six { top: 136px; width: calc(100vw - 32px); }
-  #manual .swipes { left: 64%; top: 46%; }
+  .fingers #manual > .btn.main { left: 50%; translate: -50% 0; }
+  #manual #thumbs .tools { inset: calc(var(--start) + 82px) 0 auto; gap: clamp(9px, 4vw, 25px); }
+  .fingers #manual > .six { top: max(calc(var(--start) + 172px), 32%); width: min(340px, 88vw); }
+  #manual .swipes { top: 54%; }
+}
+@media (max-width: 370px), (max-height: 350px) {
+  #manual > #thumbs { --u: 0.8px; --k: 0.8; }
+  #manual #thumbs .stick { left: 72px; bottom: max(80px, calc(env(safe-area-inset-bottom) + 72px)); }
+  #manual #thumbs strong { font-size: 15px; }
+  #manual .swipes { width: 40px; height: 40px; }
+  .fingers #manual > .six { font-size: 16px; }
 }
 
 /* --- Each once, in a first real match (hud.ts says when; first.css has walking and looking) --------------------------- */

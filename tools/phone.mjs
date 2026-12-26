@@ -42,6 +42,24 @@ const blind = () => {
   } });
 };
 
+/** All the captions on the touch controls page, including those outside the buttons. */
+function manualOverlaps() {
+  const issues = [];
+  const boxes = [];
+  for (const e of document.querySelectorAll('#manual :is(button, strong, .six, .chart, .swipes, .talk, .stick)')) {
+    const r = e.getBoundingClientRect();
+    const name = e.tagName === 'STRONG' ? e.textContent : e.className;
+    if (e.matches('.stick')) {
+      const radius = 62 * Number(getComputedStyle(e).getPropertyValue('--k') || 1);
+      Object.assign(r, { x: r.x - radius, y: r.y - radius, width: radius * 2, height: radius * 2 });
+    }
+    if (!r.width || !r.height || r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) issues.push(name + ' clipped');
+    for (const [other, b] of boxes) if (r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top) issues.push(name + ' over ' + other);
+    boxes.push([name, r]);
+  }
+  return issues;
+}
+
 async function phone(name, width, height, path = '') {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
   const p = await context.newPage();
@@ -108,6 +126,14 @@ async function thumbs(who, t) {
 try {
   const t = await phone('Thumb', 844, 390, `&seed=${seed}${opt('map') ? `&map=${opt('map')}` : ''}`);
   await t.wait(1500); await t.picture('menu');
+  await t.p.evaluate(() => document.getElementById('which').click());
+  await t.p.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [[320, 568], [375, 667], [390, 844], [440, 956], [568, 320], [667, 375], [956, 440], [844, 390]]) {
+    await t.p.setViewportSize({ width, height });
+    const overlap = await t.p.evaluate(manualOverlaps);
+    say(!overlap.length, 'controls page ' + width + 'x' + height, overlap.join(', '));
+  }
+  await t.p.evaluate(() => document.querySelector('#manual .btn').click());
   await t.p.tap('#practice'); await t.p.tap('[data-role=survivor]');
   await playing(t.p);
   await t.p.evaluate(() => { const g = window.game().session.game; Object.assign(g.world, { killerWait: 0 }); g.killer.stun = 1e5; });
