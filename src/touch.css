@@ -27,6 +27,7 @@
 /* Not ready yet: a shadow on the wood that a hand sweeps away. */
 #thumbs :is(.act, .trick).wait::before { content: ''; position: absolute; inset: 7% 8% 15%; border-radius: 50%; background: conic-gradient(#1a0e1000 calc(var(--full, 100%) - 3%), #1a0e10b0 calc(var(--full, 100%) + 1%) 99%, #1a0e1000); z-index: 1; }
 #thumbs .trick.wait > span { opacity: 0.85; }
+#thumbs :is(.act, .trick).wait:not(.hold, .worn)::before { inset: 3% 6% 10%; background: conic-gradient(var(--ui-lamp) var(--full), var(--ui-edge) 0); mask: radial-gradient(closest-side, transparent 82%, #000 84%); }
 /* Keep your thumb on it: a groove round the wood that fills. */
 #thumbs .act.hold::before { z-index: auto; inset: -10% -10% -4%; background: radial-gradient(closest-side, var(--ui-edge), #3f2519 86%, #7a4c33 94%, var(--ui-edge) 96%); mask: radial-gradient(closest-side, transparent calc(100% - 15px), #000 calc(100% - 14px)); }
 #thumbs .act.hold::after { inset: calc(-10% + 3px) calc(-10% + 3px) calc(-4% + 3px); background: conic-gradient(#ffd98a, var(--ui-lamp) var(--full, 0%), transparent 0); mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 8px)); }
@@ -77,11 +78,15 @@
 #hud #thumbs.rescue:not(.aside) .act { right: calc(var(--r) + 10 * var(--u)); }
 #hud #thumbs.rescue .act .word { bottom: -9px; font-size: 15px; }
 #hud #thumbs.rescue:not(.aside) :is(.trick, .toss)[data-key=KeyQ] { --s: calc(68 * var(--u)); right: calc(var(--r) + 111 * var(--u)); bottom: calc(var(--b) + 91 * var(--u)); }
-#hud #thumbs.rescue:not(.aside) :is(.toss, .trick):not([data-key=KeyQ]) { --s: calc(56 * var(--u)); right: calc(var(--r) + 24 * var(--u)); bottom: calc(var(--b) + 125 * var(--u)); }
-#hud #thumbs.rescue:not(.aside) .jump { --s: calc(56 * var(--u)); right: calc(var(--r) + 130 * var(--u)); bottom: calc(var(--b) + 7 * var(--u)); }
-#hud #thumbs.rescue:not(.aside) .pocket { --s: calc(54 * var(--u)); right: calc(var(--r) + 194 * var(--u)); bottom: calc(var(--b) + 74 * var(--u)); }
+/* Keep the pocket next to the rim. The extra item goes inside the arc. */
+#hud #thumbs.rescue:not(.aside) :is(.toss, .trick):not([data-key=KeyQ]), #hud #thumbs.rescue:not(.aside) .pocket { --s: calc(56 * var(--u)); right: calc(var(--r) + 24 * var(--u)); bottom: calc(var(--b) + 125 * var(--u)); }
+#hud #thumbs.rescue:not(.aside) .jump { right: calc(var(--r) + 124 * var(--u)); }
+#hud.helping #thumbs.rescue button:is(.jump, .toss, .trick, .pocket) { opacity: 0.4; }
+#hud #thumbs.rescue :is(.trick, .toss)[data-key=KeyQ] .word { margin-left: -5px; }
+#thumbs .act.wait:not(.hold) > span { opacity: 0.58; }
+#hud #thumbs.rescue:not(.aside):has(.pocket:not([hidden])) :is(.trick, .toss):not([data-key=KeyQ]) { right: calc(var(--r) + 194 * var(--u)); bottom: calc(var(--b) + 74 * var(--u)); }
 @media (orientation: portrait) {
-  #hud #thumbs.rescue:not(.aside) .pocket { right: calc(var(--r) + 104 * var(--u)); bottom: calc(var(--b) + 174 * var(--u)); }
+  #hud #thumbs.rescue:not(.aside):has(.pocket:not([hidden])) :is(.trick, .toss):not([data-key=KeyQ]) { right: calc(var(--r) + 104 * var(--u)); bottom: calc(var(--b) + 174 * var(--u)); }
 }
 @media (max-width: 350px) {
   #hud #thumbs.rescue:not(.aside) .jump { visibility: hidden; }
@@ -118,22 +123,25 @@
   .opening #thumbs :is(.lamp, .say) { visibility: hidden; }
 }
 
-/* Two neat columns beside the map. With no lamp, the wave fits below pause. */
+#hud #thumbs .lamp.on > span { --fill: 0.62; filter: brightness(1.3); }
+/* Two fixed columns beside the map. */
 @media (orientation: landscape) {
-  #hud #thumbs:has(.lamp[hidden]) .say { top: calc(var(--t) + 50px); right: calc(var(--r) + 116px); }
+  #hud #thumbs .lamp { top: var(--t); right: calc(var(--r) + 168px); }
+  #hud #thumbs .say { top: calc(var(--t) + 50px); right: calc(var(--r) + 116px); }
   .fingers.playing:has(#hud:not(.opening)) #mic { top: calc(var(--t) + 50px); bottom: auto; right: calc(var(--r) + 168px); }
-  .fingers.playing:has(#hud:not(.opening) .lamp[hidden]) #mic { top: var(--t); }
   .fingers.playing:has(#hud.opening) #mic { top: var(--t); right: calc(var(--r) + 54px); bottom: auto; }
 }
 @media (orientation: portrait) and (max-width: 500px) {
   .fingers.playing:has(#hud) #mic { top: calc(var(--top) + 274px); bottom: auto; right: var(--right); }
-  /* Keep a place for the lamp even while it cannot be used. */
-  .fingers #hud #thumbs:has(.lamp[hidden]) button.say { top: calc(var(--top) + 220px); }
+  /* Pause and wave stay together even without a lamp. */
+  .fingers #hud #thumbs button.say { top: calc(var(--top) + 166px); }
+  .fingers #hud #thumbs button.lamp { top: calc(var(--top) + 220px); }
   .fingers #hud.opening #thumbs button.stop { top: calc(var(--top) + 112px); }
 }
 @media (orientation: portrait) and (max-width: 500px) and (max-height: 600px) {
   .fingers.playing:has(#hud) #mic { top: calc(var(--top) + 238px); width: 42px; height: 42px; }
-  .fingers #hud #thumbs:has(.lamp[hidden]) button.say { top: calc(var(--top) + 190px); }
+  .fingers #hud #thumbs button.say { top: calc(var(--top) + 142px); }
+  .fingers #hud #thumbs button.lamp { top: calc(var(--top) + 190px); }
   .fingers #hud.opening #thumbs button.stop { top: calc(var(--top) + 94px); }
 }
 

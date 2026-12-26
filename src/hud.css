@@ -9,7 +9,7 @@
 #hunted { opacity: 0; background: radial-gradient(ellipse 74% 74% at center, transparent 48%, #3a060ab0 82%, #0a0204f5 112%); }
 #hurt { opacity: 0; background: radial-gradient(ellipse 72% 72% at center, transparent 40%, #b01f1c99 80%, #6d0c0fe6 110%); }
 #from { position: absolute; left: 50%; top: var(--dot, 50%); width: min(88vh, 92vw) !important; height: min(88vh, 92vw) !important; margin: calc(min(88vh, 92vw) / -2); opacity: 0; }
-#from path { fill: #ff6250; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; }
+#from path { fill: #ff6250; stroke: var(--ui-paper); stroke-width: 1.6; stroke-linejoin: round; }
 
 /* The middle */
 #cross { position: absolute; left: 50%; top: var(--dot, 50%); width: 64px; height: 64px; margin: -32px; transition: opacity 0.15s; }
@@ -90,6 +90,8 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 
 /* Top middle */
 #top { position: absolute; left: 50%; top: max(20px, env(safe-area-inset-top)); transform: translateX(-50%); display: grid; justify-items: center; gap: 10px; width: max-content; max-width: min(560px, 50vw); }
+/* Let a hit or the rescue ring take precedence over a first-time tip. */
+.fingers #hud:is(.hurting, .helping) #tip, .fingers #hud:has(#thumbs.rescue) #tip { visibility: hidden; }
 #state:empty, #news:empty, #hint:empty, #prompt:empty { display: none; }
 /* Cut-out letters straight on the night: no boards. */
 #state { display: flex; align-items: center; gap: 12px; font: 400 32px / 1.1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
@@ -237,6 +239,7 @@ body:not(.fingers) #hearts.dead img:not([src*=none]) { padding: 4px; }
 #marks .mark { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 /* The same carved wood as the signs on things (interact.css), smaller: these are further off. */
 #marks .mark > div { position: absolute; left: calc(var(--sign-mark) / -2); top: calc(var(--sign-mark) / -2); width: var(--sign-mark); height: var(--sign-mark); padding: 5px; border-radius: 50%; background: url(./ui/disc.svg) center / 100%; box-shadow: 0 3px 9px #000a; color: var(--ui-paper); }
+#hud #marks .mark.boat:not(.timed) > div { background: none; padding: 0; box-shadow: none; }
 #marks .mark.noise > div { background-image: url(./ui/disc-red.svg); }
 #marks .mark { transition: opacity 0.12s; }
 #marks .mark.off { opacity: 0; }

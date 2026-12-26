@@ -956,7 +956,7 @@ export class Hud {
         // The countdown above has the boat's picture. This one only says: there.
         // Up to the pier first, not straight through the sea. And nobody tells the traitor to bring back what he took.
         const way = p.pose !== Pose.swim && ((p.y > 0.9 && dist(p, BOAT) < 27) || dist(p, BOAT) < 5) ? BOAT : PIER;
-        if (p.status === 'up' && ((held && isPart(held) && p.role !== 'traitor') || fixed) && (world.sailing > 0 ? dist(p, BOAT) >= ABOARD : fixed ? !atHelm(p) : dist(p, BOAT) > BOAT_REACH)) list.push({ id: 'boat', ...round(p, { x: way.x, y: 2.6 + dist(p, way) * 0.07, z: way.z }), kind: 'boat', html: act('boat')!, ...(world.sailing > 0 ? { left: waits(world.sailing) ? 1 : this.left } : {}) });
+        if (p.status === 'up' && ((held && isPart(held) && p.role !== 'traitor') || fixed) && (world.sailing > 0 ? dist(p, BOAT) >= ABOARD : fixed ? !atHelm(p) : dist(p, BOAT) > BOAT_REACH)) list.push({ id: 'boat', ...round(p, { x: way.x, y: 2.6 + dist(p, way) * 0.07, z: way.z }), kind: 'boat', html: mapSign('boat'), ...(world.sailing > 0 ? { left: waits(world.sailing) ? 1 : this.left } : {}) });
         // The dead are shown whom he is near: there they can do something.
         const prey = p.status === 'ghost' ? hunted(world) : undefined;
         if (prey && ownOffer(world, p)?.does !== 'ghost') list.push({ id: `prey${prey.id}`, x: prey.x, y: prey.y + 2.2, z: prey.z, kind: 'prey', html: `${icon(face(prey.look))}<b>${icon(face(this.killer))}</b>` });

@@ -14,7 +14,7 @@ import { fetchSheet, keepSheet, putSheet, sheetOf } from './sheets';
 import { EMOTE_PAUSE, Emote } from './sim/emotes';
 import { masked } from './sim/gimmick';
 
-/** For screen readers only. */
+/** Also shown in the centre of the wheel when aiming. */
 const NAMES = ['Wave', 'Point', 'Come here', 'Hush', 'Thumbs up', 'Shiver', 'Sit', 'Dance', 'Your own'];
 const REACH = 30;
 
@@ -46,6 +46,12 @@ export class Emoting {
     for (let i = 0; i < 9; i++) {
       const b = Object.assign(document.createElement('button'), { type: 'button', tabIndex: -1 });
       b.ariaLabel = NAMES[i];
+      const name = () => { box.dataset.name = NAMES[i]; };
+      const clear = () => { box.dataset.name = NAMES[this.chosen - 1] ?? ''; };
+      b.addEventListener('focus', name);
+      b.addEventListener('blur', clear);
+      b.addEventListener('pointerenter', name);
+      b.addEventListener('pointerleave', clear);
       b.append(document.createElement('span'));
       onPress(b, () => this.close(i + 1));
       b.style.setProperty('--n', String(i));
@@ -121,6 +127,8 @@ export class Emoting {
     const n = this.ring.filter((b) => !b.hidden).length;
     const turn = (Math.atan2(x, -y) / (2 * Math.PI) + 1 + 0.5 / n) % 1;
     this.chosen = Math.hypot(x, y) < REACH ? 0 : Math.floor(turn * n) + 1;
+    const name = NAMES[this.chosen - 1] ?? '';
+    if (this.box.dataset.name !== name) this.box.dataset.name = name;
     this.ring.forEach((b, i) => b.classList.toggle('on', i + 1 === this.chosen));
     this.dot.style.translate = `${Math.max(-74, Math.min(74, x))}px ${Math.max(-74, Math.min(74, y))}px`;
   }
@@ -304,9 +312,9 @@ export class Emoting {
   // --- Phones --------------------------------------------------------------------------------------------------------
 
   private addButton(): void {
-    const b = (this.button = Object.assign(document.createElement('button'), { className: 'say', tabIndex: -1, innerHTML: '<span></span>' }));
+    const b = (this.button = Object.assign(document.createElement('button'), { className: 'say', tabIndex: -1 }));
     b.ariaLabel = 'Emotes';
-    this.wears.push(b);
+    b.innerHTML = '<span><svg viewBox="0 0 48 48" aria-hidden="true"><g fill="currentColor" transform="rotate(-24 24 24)"><path d="M12 28V12a3 3 0 0 1 6 0v10h1V7a3 3 0 0 1 6 0v15h1V9a3 3 0 0 1 6 0v14h1v-8a3 3 0 0 1 6 0v15c0 18-21 20-28 8L4 25c-2-4 3-7 6-3z"/></g><path d="M33 4q8 1 11 9M6 38q3 5 9 6" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg></span>';
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
