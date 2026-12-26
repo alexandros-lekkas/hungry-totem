@@ -8,8 +8,10 @@ import { angleBetween, reach } from './move';
 import { LOUD } from './noise';
 import { findPath, survey } from './path';
 
-/** How a round went for whoever had to get away. `at`: seconds. `got`: how far they came: nothing, the part in their hands, the part in the boat. */
-export interface Run { out: 'escaped' | 'caught' | 'time'; at: number; got: 0 | 1 | 2 }
+/** How far they came: nothing, the part before their eyes, in their hands, in the boat, and away with it. */
+export const STEPS = 4;
+/** How a round went for whoever had to get away. `at`: seconds until it was over. `got`: how far they came, and `when`: seconds until they were there. */
+export interface Run { out: 'escaped' | 'caught' | 'time'; at: number; got: 0 | 1 | 2 | 3 | 4; when: number }
 export interface Duel {
   round: 0 | 1;
   /** Which of the two seats hunts in the first round. In the second it is the other one: `hunts`. */
@@ -28,8 +30,8 @@ export const DUEL_START = 90;
 const WAY = 150;
 /** The part sits fast: seconds of loud pulling. */
 export const DUEL_JAM = 4;
-/** Seconds at the helm, and until the boat goes with them. */
-export const DUEL_ENGINE = 7;
+/** Seconds at the helm, in one go or in several, and until the boat goes with them. Whoever runs knows from the start where the part lies, and it is loud: here he can still come in time. */
+export const DUEL_ENGINE = 14;
 export const DUEL_SAIL = 3;
 /** Seconds the clock still waits at the end for a runner who has just fallen off the boat that is casting off. */
 export const DUEL_FELL = 5;
@@ -40,8 +42,9 @@ export const DUEL_VIGIL = { purse: 14, warning: 7, left: 3 };
 
 /** With one part and one boat there are two places to lie in wait. By the part it takes fewer metres to be away. */
 export const PART_NEAR = 1.7;
-/** He knows a part he has had before his eyes this close, or that somebody pulls at in his hearing. */
+/** Whoever has the part before their eyes this close has found it. He also when somebody pulls at it in his hearing. */
 const PART_SEEN = 22;
+const sees = (p: Player, part: Vec2) => dist(p, part) < PART_SEEN && Math.abs(angleBetween(p.aim, Math.atan2(part.x - p.x, part.z - p.z))) < 0.8 && clearLine(p, part);
 /**
  * Where he knows the part to lie, from what he knew a moment ago. The totem may not grumble at him about one he has not found: that would
  * show him the place. Only plain things, because the match is saved with it (save.ts).
@@ -51,10 +54,8 @@ export function findPart(w: World, k: Player, knew?: Vec2): Vec2 | undefined {
   if (!part || part.holder !== ON_GROUND) return undefined;
   // Put down somewhere else: he has to find it again.
   if (knew && dist(knew, part) <= 3) return knew;
-  const d = dist(k, part);
-  const sees = d < PART_SEEN && Math.abs(angleBetween(k.aim, Math.atan2(part.x - k.x, part.z - k.z))) < 0.8 && clearLine(k, part);
-  const pulled = d < LOUD.pull! && w.players.some((p) => p !== k && p.hold > 0 && reach(p, part) < REACH);
-  return sees || pulled ? { x: part.x, z: part.z } : undefined;
+  const pulled = dist(k, part) < LOUD.pull! && w.players.some((p) => p !== k && p.hold > 0 && reach(p, part) < REACH);
+  return sees(k, part) || pulled ? { x: part.x, z: part.z } : undefined;
 }
 
 /** Metres from the nearer of the places where he may not wait. */
@@ -69,11 +70,8 @@ export const hunts = (d: Duel): 0 | 1 => (d.round ? other(d.hunter) : d.hunter);
 /** The second round, or nothing when both are played. */
 export const nextRound = (d: Duel, run: Run): Duel | undefined => (d.round ? undefined : { ...d, round: 1, runs: [run] });
 
-/** Whose run was better: negative the first, positive the second, 0 neither. Away beats not away, then the faster; else who came further, then who lasted longer. */
-export function compare(a: Run, b: Run): number {
-  if (a.out === 'escaped' || b.out === 'escaped') return a.out !== b.out ? (a.out === 'escaped' ? -1 : 1) : a.at - b.at;
-  return b.got - a.got || b.at - a.at;
-}
+/** Whose run was better: negative the first, positive the second, 0 neither. Who came further, then who was there sooner. Hiding wins nothing. */
+export const compare = (a: Run, b: Run): number => b.got - a.got || (a.got ? a.when - b.when : 0);
 
 /** Which seat won, or -1 for neither. In the first round the other one than `hunter` ran. */
 export function winnerOf({ hunter, runs }: Pick<Duel, 'hunter' | 'runs'>): 0 | 1 | -1 {
@@ -82,13 +80,12 @@ export function winnerOf({ hunter, runs }: Pick<Duel, 'hunter' | 'runs'>): 0 | 1
   return c < 0 ? other(hunter) : c > 0 ? hunter : -1;
 }
 
-/** Why they won, for the one line under the result: the other did not get away, was slower, came less far, or was caught sooner. */
-export type Why = 'away' | 'faster' | 'further' | 'longer' | 'even';
+/** Why they won: the other did not get away, came less far, or was there later. */
+export type Why = 'away' | 'faster' | 'further' | 'even';
 export function whyOf([a, b]: readonly Run[]): Why | undefined {
   if (!a || !b) return undefined;
   if (!compare(a, b)) return 'even';
-  if (a.out === 'escaped' || b.out === 'escaped') return a.out === b.out ? 'faster' : 'away';
-  return a.got !== b.got ? 'further' : 'longer';
+  return a.got === b.got ? 'faster' : Math.max(a.got, b.got) === STEPS ? 'away' : 'further';
 }
 
 /** When this round ends by itself. Whoever has to beat somebody who got away has only as long as they took. */
@@ -118,6 +115,7 @@ export function placesFor(map: number, round: 0 | 1): Vec2 & { flat: number } {
 /** One round, step by step. */
 export class Round {
   private got: Run['got'] = 0;
+  private when = 0;
   /** When they last stood on the boat that is casting off. */
   private stood = -DUEL_FELL;
 
@@ -127,18 +125,17 @@ export class Round {
     const before = w.ran ?? 0;
     const now = (w.ran = before + TICK);
     const part = w.items.find(isPart);
-    if (part?.holder === IN_BOAT) this.got = 2;
-    else if (part?.holder === runner.id && !this.got) this.got = 1;
     const at = Math.round(Math.min(now, DUEL_TIME) * 100) / 100;
-    if (runner.status === 'escaped') return { out: 'escaped', at, got: 2 };
-    if (runner.status !== 'up') return { out: 'caught', at, got: this.got };
-    // In the second round they have won once they came as far and lasted longer. Nobody lasts longer than the clock: two who stood to the end are even.
+    const got = part?.holder === IN_BOAT ? 3 : part?.holder === runner.id ? 2 : this.got < 1 && part?.holder === ON_GROUND && runner.status === 'up' && sees(runner, part) ? 1 : 0;
+    if (got > this.got) [this.got, this.when] = [got, at];
+    if (runner.status === 'escaped') return { out: 'escaped', at, got: STEPS, when: at };
+    const how = { at, got: this.got, when: this.when };
+    if (runner.status !== 'up') return { out: 'caught', ...how };
     const first = d.runs[0];
-    if (first && first.out !== 'escaped' && first.at < DUEL_TIME && now > first.at && this.got >= first.got) return { out: 'time', at: Math.max(at, first.at + 0.01), got: this.got };
     if (w.sailing > 0 && dist(runner, BOAT) < ABOARD) this.stood = now;
     // Whoever is on the boat that is casting off still gets away, unless somebody was faster. A boat that left empty ends it too.
     const waits = w.sailing > 0 && now - this.stood < DUEL_FELL && first?.out !== 'escaped';
-    if (w.phase === 'over' || (now >= deadline(d) && !waits)) return { out: 'time', at, got: this.got };
+    if (w.phase === 'over' || (now >= deadline(d) && !waits)) return { out: 'time', ...how };
     for (const [when, off] of HINTS) if (before < when && now >= when) hint(runner, off);
     return undefined;
   }

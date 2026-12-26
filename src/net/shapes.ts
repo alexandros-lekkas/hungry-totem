@@ -3,7 +3,7 @@ import type { Balloon } from '../sim/balloon';
 import type { Nest } from '../sim/clues';
 import type { Noose } from '../sim/noose';
 import type { Keg } from '../sim/powder';
-import type { Duel, Run } from '../sim/duel';
+import { STEPS, type Duel, type Run } from '../sim/duel';
 import { PART_KINDS } from '../sim/game';
 import type { Twist, TwistName } from '../sim/twists';
 import { TRICKS } from '../sim/twists/chaos';
@@ -44,7 +44,7 @@ const TWISTS: { [N in TwistName]: Check } = {
 };
 
 const OUT: Record<Run['out'], true> = { escaped: true, caught: true, time: true };
-export const isDuel = has<Duel>({ round: below(2), hunter: below(2), runs: list(has<Run>({ out: word(OUT), at: (v) => num(v) && v >= 0, got: below(3) }), 0, 2) });
+export const isDuel = has<Duel>({ round: below(2), hunter: below(2), runs: list(has<Run>({ out: word(OUT), at: (v) => num(v) && v >= 0, got: below(STEPS + 1), when: (v) => num(v) && v >= 0 }), 0, 2) });
 
 /** `items` and `props`: how many there are. */
 export function honestNight(world: Record<string, any>, players: number, items: number, props: number): boolean {

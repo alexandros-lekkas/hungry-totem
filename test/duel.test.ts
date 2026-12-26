@@ -6,7 +6,7 @@ import { BOAT, CAMP, DOCK, HELM, buildIsland, clearLine, dist, landHeight } from
 import { physicsReady } from '../src/sim/physics';
 import { loadGame, saveGame } from '../src/sim/save';
 import { joined } from '../src/sim/stranded';
-import { RIDDLE, placeOf } from '../src/story';
+import { RIDDLE, isOpening, placeOf } from '../src/story';
 import { moveTo, people, run } from './play';
 
 beforeAll(() => physicsReady);
@@ -20,28 +20,75 @@ function begun(d: Duel, ran = 0, seed = 3) {
   const [k, p] = [g.killer!, g.world.players.find((q) => q.role !== 'killer')!];
   return { g, k, p, part: g.world.items.find(isPart)! };
 }
-const ran = (out: Run['out'], at: number, got: Run['got']): Run => ({ out, at, got });
+const ran = (out: Run['out'], at: number, got: Run['got'], when = got ? at : 0): Run => ({ out, at, got, when });
 
 describe('the duel', () => {
   it('has a score both sides can work out', () => {
-    expect(compare(ran('escaped', 170, 2), ran('caught', 179, 2))).toBeLessThan(0);
-    expect(compare(ran('escaped', 90, 2), ran('escaped', 80, 2))).toBeGreaterThan(0);
-    expect(compare(ran('caught', 60, 1), ran('caught', 50, 1))).toBeLessThan(0);
-    // Whoever only hid does not beat somebody who tried.
-    expect(compare(ran('time', DUEL_TIME, 0), ran('caught', 50, 1))).toBeGreaterThan(0);
+    expect(compare(ran('escaped', 170, 4), ran('caught', 179, 3))).toBeLessThan(0);
+    expect(compare(ran('escaped', 90, 4), ran('escaped', 80, 4))).toBeGreaterThan(0);
+    // Each step is worth more than the one before, whenever and however it ended.
+    for (const got of [1, 2, 3] as const) expect(compare(ran('time', DUEL_TIME, (got - 1) as Run['got']), ran('caught', 50, got))).toBeGreaterThan(0);
+    // As far as each other: who was there sooner, not who lasted longer.
+    expect(compare(ran('caught', 60, 2, 40), ran('time', DUEL_TIME, 2, 55))).toBeLessThan(0);
+    // Neither found it: nobody wins by hiding.
+    expect(compare(ran('caught', 30, 0), ran('time', DUEL_TIME, 0))).toBe(0);
     const why = (a: Run, b: Run) => whyOf([a, b]);
-    expect(why(ran('escaped', 90, 2), ran('time', 90, 1))).toBe('away');
-    expect(why(ran('escaped', 90, 2), ran('escaped', 80, 2))).toBe('faster');
+    expect(why(ran('escaped', 90, 4), ran('time', 90, 1))).toBe('away');
+    expect(why(ran('escaped', 90, 4), ran('escaped', 80, 4))).toBe('faster');
     expect(why(ran('time', DUEL_TIME, 0), ran('caught', 50, 1))).toBe('further');
-    expect(why(ran('caught', 60, 1), ran('caught', 50, 1))).toBe('longer');
-    expect(why(ran('time', DUEL_TIME, 1), ran('time', DUEL_TIME, 1))).toBe('even');
+    expect(why(ran('caught', 60, 1), ran('caught', 50, 1))).toBe('faster');
+    expect(why(ran('time', DUEL_TIME, 0), ran('caught', 20, 0))).toBe('even');
     expect(whyOf([ran('caught', 60, 1)])).toBeUndefined();
     const first = duelOf(0);
-    const second = nextRound(first, ran('escaped', 90, 2))!;
+    const second = nextRound(first, ran('escaped', 90, 4))!;
     expect([hunts(first), hunts(second), nextRound(second, ran('time', 90, 1))]).toEqual([0, 1, undefined]);
     // Seat 0 hunted first, so the first run is seat 1's.
-    expect(winnerOf({ hunter: 0, runs: [ran('escaped', 90, 2), ran('time', 90, 1)] })).toBe(1);
-    expect(winnerOf({ hunter: 0, runs: [ran('time', 180, 1), ran('time', 180, 1)] })).toBe(-1);
+    expect(winnerOf({ hunter: 0, runs: [ran('escaped', 90, 4), ran('time', 90, 1)] })).toBe(1);
+    expect(winnerOf({ hunter: 0, runs: [ran('time', 180, 0), ran('time', 180, 0)] })).toBe(-1);
+  });
+
+  it('counts the steps: found, in their hands, in the boat, away, and when each was done', () => {
+    const { g, k, p, part } = begun(duelOf(0), 20);
+    moveTo(k, CAMP.x + 5, CAMP.z);
+    const now = () => { g.step(); const { got, when } = (g as unknown as { round: { got: number; when: number } }).round; return [got, Math.round(when)]; };
+    const spot = [...Array(24)].map((_, i) => ({ x: part.x + Math.sin(i * 0.26) * 6, z: part.z + Math.cos(i * 0.26) * 6 })).find((s) => landHeight(s.x, s.z) > 0.3 && clearLine(s, part))!;
+    const at = (to: number, turn = 0) => { moveTo(p, spot.x, spot.z); p.aim = p.yaw = Math.atan2(part.x - p.x, part.z - p.z) + turn; g.world.ran = to; g.drive(p, idleInput(p.aim)); };
+    // Close by, but with their back to it.
+    at(20, Math.PI);
+    expect(now()).toEqual([0, 0]);
+    at(30);
+    expect(now()).toEqual([1, 30]);
+    at(40);
+    expect(now()).toEqual([1, 30]);
+    [part.holder, p.carry] = [p.id, part.id];
+    at(50);
+    expect(now()).toEqual([2, 50]);
+    [part.holder, p.carry] = [IN_BOAT, -1];
+    at(60);
+    expect(now()).toEqual([3, 60]);
+    // Whoever loses it again came that far all the same.
+    part.holder = ON_GROUND;
+    at(70);
+    expect(now()).toEqual([3, 60]);
+  });
+
+  it('begins with a riddle for whoever runs, and he never hears of it', () => {
+    for (const d of [duelOf(0), { round: 1, hunter: 0, runs: [ran('caught', 30, 0)] }] as Duel[]) {
+      const g = game(d);
+      const said: { to: number; text: string; place?: string }[] = [];
+      for (let i = 0; i < 20 / TICK && g.world.phase !== 'over'; i++) {
+        for (const p of g.world.players) g.drive(p, { ...idleInput(p.aim), here: true });
+        g.step();
+        for (const e of g.events.splice(0)) for (const q of g.world.players) if (e.type === 'tip' && mayHear(e, q, g.world)) said.push({ ...e, to: q.id });
+      }
+      const part = g.world.items.find(isPart)!, words = RIDDLE[placeOf(part).name];
+      const runner = 1 - hunts(d);
+      const clue = said.filter((e) => e.text.includes(words));
+      expect(clue).toHaveLength(1);
+      expect([clue[0], said.find((e) => e.to === runner), clue[0].place, isOpening(clue[0].text)]).toEqual([clue[0], clue[0], undefined, true]);
+      expect(clue[0].to).toBe(runner);
+      for (const e of said) if (e.to !== runner) expect(e.text).not.toMatch(new RegExp(placeOf(part).name, 'i'));
+    }
   });
 
   it('puts one part in two places, and both begin as far from it', () => {
@@ -81,12 +128,12 @@ describe('the duel', () => {
     part.holder = IN_BOAT;
     p.carry = -1;
     moveTo(p, HELM.x, HELM.z, 2);
-    for (let i = 0; i < 15 / TICK && !g.run; i++) {
+    for (let i = 0; i < 28 / TICK && !g.run; i++) {
       g.drive(p, { ...idleInput(p.aim), use: true });
       g.step();
     }
-    expect(g.run).toMatchObject({ out: 'escaped', got: 2 });
-    expect(g.run!.at).toBeLessThan(13);
+    expect(g.run).toMatchObject({ out: 'escaped', got: 4 });
+    expect(g.run!.at).toBeLessThan(26);
     expect([g.world.phase, g.world.bloodMoon]).toEqual(['over', false]);
   });
 
@@ -102,8 +149,7 @@ describe('the duel', () => {
   });
 
   it('has a result also when the boat leaves empty', () => {
-    // In the second round the first has to have come as far: or it is over before.
-    for (const d of [duelOf(0), { round: 1, hunter: 0, runs: [ran('time', DUEL_TIME, 2)] }] as Duel[]) {
+    for (const d of [duelOf(0), { round: 1, hunter: 0, runs: [ran('time', DUEL_TIME, 3)] }] as Duel[]) {
       const { g, k, p, part } = begun(d, 60);
       part.holder = IN_BOAT;
       moveTo(k, CAMP.x + 5, CAMP.z);
@@ -112,7 +158,7 @@ describe('the duel', () => {
       (g as unknown as { overdue: number }).overdue = 59.9;
       run(g, 0.3);
       expect(g.world.phase).toBe('over');
-      expect(g.run).toMatchObject({ out: 'time', got: 2 });
+      expect(g.run).toMatchObject({ out: 'time', got: 3 });
       expect(g.run!.at).toBeLessThan(61);
     }
   });
@@ -137,18 +183,17 @@ describe('the duel', () => {
     expect(Math.abs(fell.ran - DUEL_FELL - 0.5)).toBeLessThan(0.1);
   });
 
-  it('gives the second no longer than it takes to know who won', () => {
-    const after = (first: Run, held: boolean) => {
+  it('plays the second round to its end, unless the first got away sooner', () => {
+    const after = (first: Run) => {
       const { g, p, part } = begun({ round: 1, hunter: 0, runs: [first] }, 69.9);
-      if (held) [part.holder, p.carry] = [p.id, part.id];
+      [part.holder, p.carry] = [p.id, part.id];
       run(g, 0.3);
       return g.run;
     };
-    expect(after(ran('escaped', 70, 2), true)).toMatchObject({ out: 'time' });
-    const won = after(ran('caught', 70, 1), true)!;
-    expect(compare(ran('caught', 70, 1), won)).toBeGreaterThan(0);
-    // Not as far as the first yet: go on.
-    expect(after(ran('caught', 70, 1), false)).toBeUndefined();
+    expect(after(ran('escaped', 70, 4))).toMatchObject({ out: 'time' });
+    // They have lasted longer and come further: it goes on, for there is still the boat.
+    expect(after(ran('caught', 70, 1))).toBeUndefined();
+    expect(after(ran('caught', 20, 0))).toBeUndefined();
   });
 
   it('is even when neither gets anywhere in three minutes', () => {
@@ -171,7 +216,7 @@ describe('the duel', () => {
     const { g, p, part } = begun(second, DUEL_TIME - 0.2);
     [part.holder, p.carry] = [p.id, part.id];
     run(g, 0.4);
-    expect(g.run).toEqual(ran('time', DUEL_TIME, 1));
+    expect(g.run).toMatchObject({ out: 'time', at: DUEL_TIME, got: 2 });
   });
 
   it('minds him waiting by the part, but never tells him where it lies', () => {
@@ -263,7 +308,7 @@ describe('the duel', () => {
     back.world.players[p.id].hp = 1;
     back.wound(back.world.players[p.id]);
     back.step();
-    expect(back.run).toMatchObject({ out: 'caught', got: 1 });
+    expect(back.run).toMatchObject({ out: 'caught', got: 2 });
     // And one that is over stays as it ended.
     expect(again(back).run).toEqual(back.run);
   });

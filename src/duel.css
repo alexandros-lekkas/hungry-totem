@@ -14,10 +14,23 @@
 .dmug .caught { background: #a5281f; }
 .dmug :is(.run, .time) { padding: 9%; background: var(--ui-moss); color: var(--ui-ink); }
 .crown { position: absolute; left: 50%; top: -24%; width: 56%; translate: -50% 0; rotate: -8deg; fill: #ffc85a; stroke: #1d0f08; stroke-width: 3.4; stroke-linejoin: round; filter: drop-shadow(0 2px 3px #000a); }
-.way { display: flex; gap: 8px; }
-.way i { display: grid; place-items: center; box-sizing: border-box; width: 38px; height: 38px; padding: 5px; border-radius: 50%; background: #1a0f0a; opacity: 0.4; filter: grayscale(1); }
-.way .on { background: var(--ui-disc); box-shadow: 0 0 0 2px var(--ui-lamp); opacity: 1; filter: none; }
-.way i > * { display: block; width: 100%; height: 100%; }
+/* Four signs on one line, which ends where they were stopped. */
+.way { --s: 46px; --gap: 12px; display: flex; gap: var(--gap); }
+.way i { position: relative; display: grid; place-items: center; box-sizing: border-box; width: var(--s); height: var(--s); padding: calc(var(--s) * 0.1); border-radius: 50%; background: #1a0f0a; }
+.way i > svg:first-child { display: block; width: 100%; height: 100%; overflow: visible; }
+.way i:not(.on) { box-shadow: 0 0 0 2px #8c7660; }
+.way i:not(.on) > svg:first-child { opacity: 0.68; filter: grayscale(1); }
+.way i:not(.on, .off) { opacity: 0.82; }
+.way .on { background: var(--ui-disc); box-shadow: 0 0 0 3px var(--ui-lamp); }
+.way .on + .on::before { content: ''; position: absolute; right: calc(100% + 3px); top: calc(50% - 2px); width: calc(var(--gap) - 6px); height: 4px; background: var(--ui-lamp); }
+.way .stop { position: absolute; right: -9%; bottom: -9%; width: 46%; height: 46%; }
+.way .best { scale: 1.2; box-shadow: 0 0 0 3px var(--ui-lamp), 0 0 22px 5px #ffb14a99; }
+.way .on + .best::before { width: calc(var(--gap) * 0.3); }
+/* When that was hangs on the sign it is the time of. */
+.way.timed { margin-bottom: 31px; }
+.way .when { position: absolute; z-index: 1; left: 50%; top: calc(100% + 1px); translate: -50% 0; display: flex; align-items: center; gap: 4px; padding: 1px 9px 1px 6px; border-radius: 99px; background: var(--ui-disc); box-shadow: 0 0 0 2px var(--ui-lamp); color: var(--ui-paper); }
+.way .when svg { width: 20px; height: 20px; fill: currentColor; }
+#duelend .way .when strong, .dsteps .way .when strong { font: 400 25px / 1.1 var(--ui-hand); color: inherit; text-shadow: none; }
 
 /* --- The card before a round --- */
 .dpips { order: -1; display: flex; gap: 12px; margin-bottom: 18px; }
@@ -74,14 +87,35 @@
 #end[data-duel=over] #tale { order: 1; margin: 0; font: 400 clamp(22px, 3.6vh, 32px) / 1.1 var(--ui-hand); color: var(--ui-paper); text-shadow: var(--ui-cutout); }
 #end[data-duel=over] #duelend { order: 2; }
 #end[data-duel=over] .row { order: 3; }
-#duelend ul { display: flex; gap: clamp(24px, 5vw, 74px); list-style: none; margin: 10px 0 0; padding: 32px 74px 36px; }
-#duelend li { display: grid; grid-template-columns: auto auto; justify-items: center; align-items: center; gap: 8px 20px; --m: 74px; }
-#duelend li .dmug { grid-row: span 2; }
-#duelend .line { display: flex; align-items: center; justify-self: start; gap: 16px; }
-#duelend li:not(.won) { filter: brightness(0.86); }
-#duelend .won { --m: 100px; }
-#duelend .won .dmug { box-shadow: 0 0 0 5px var(--ui-lamp), 0 6px 18px #000a; }
-#duelend .won strong { color: var(--ui-lamp); }
+#duelend ul { display: grid; grid-template-columns: auto auto auto; gap: 11px 24px; list-style: none; margin: 2px 0 0; padding: 28px 66px 30px; }
+#duelend li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; --m: 68px; }
+#duelend li .way { --s: 68px; --gap: 17px; margin-right: 8px; }
+/* The board stays above the head of whoever stands there. */
+#duelend li .way.timed { --s: 58px; --gap: 27px; }
+#duelend li .sign { justify-self: start; }
+/* First the signs, one after the other and for both at once. Then the crown, and who won. */
+#end[data-duel=over] { --told: 2.1s; }
+#end[data-told] { --told: 0s; --lit: 0s; }
+#duelend ul { animation: told 1ms var(--told, 0s) both; }
+#duelend .won .dmug { animation: crowned 0.3s var(--told) both; }
+#duelend .won .when { background: var(--ui-lamp); color: var(--ui-ink); }
+#duelend li:not(.won) { animation: beaten 0.3s var(--told) both; }
+#duelend li .off { animation: stopped 0.25s var(--told) backwards; }
+#duelend li .on::before { animation: shown 0.1s var(--lit, calc(0.25s + var(--n) * 0.45s)) backwards; }
+#duelend li .on { animation: lit 0.28s var(--lit, calc(0.25s + var(--n) * 0.45s)) backwards ease-out; }
+:is(#end[data-duel=over] h2, body[data-finale] #end[data-duel=over] h2, #duelend .crown, #duelend li .when, #duelend li .stop) { animation: shown 0.25s var(--told) both; }
+body[data-finale=leap] #end[data-duel=over] :is(h2, ul, li, .dmug, .crown, .when, .on, .off, .stop) { animation-play-state: paused; }
+body[data-finale=leap] #end[data-duel=over] .on::before { animation-play-state: paused; }
+@keyframes told { to { outline-width: 0; } }
+@keyframes shown { from { opacity: 0; } to { opacity: 1; } }
+/* Until its turn it looks like one that is never reached. */
+@keyframes lit { from { scale: 1; opacity: 0.6; background: #1a0f0a; box-shadow: 0 0 0 2px #8c7660; filter: grayscale(1); } 70% { scale: 1.34; } }
+@keyframes stopped { from { opacity: 0.82; } }
+@keyframes beaten { to { filter: brightness(0.8); } }
+@keyframes crowned { to { box-shadow: 0 0 0 5px var(--ui-lamp), 0 6px 18px #000a; } }
+@media (prefers-reduced-motion: reduce) { #end[data-duel=over] { --told: 0s; --lit: 0s; } }
+/* Nobody lost: no red line. */
+#end[data-duel=over]:not(:has(.won)) .panel h2 { --tint: #6b5a48; }
 /* It is short: no waiting for one thing after the other. */
 body[data-finale] #end[data-duel] :is(h2, .row, #tale), body[data-finale] #end[data-duel]::before { opacity: 1; pointer-events: auto; }
 body[data-finale=leap] #end[data-duel] { opacity: 0; pointer-events: none; }
@@ -99,12 +133,13 @@ body[data-finale=leap] #end[data-duel] { opacity: 0; pointer-events: none; }
   .dsteps strong { font-size: 40px; }
   .dsteps .beat { --m: 46px; gap: 14px; }
   #shot .front .runner { left: 27%; top: 23%; height: 48%; }
-  #duelend ul { gap: 22px; padding: 26px 40px 34px; }
-  #duelend li { grid-template-columns: auto; gap: 7px; align-content: end; --m: 66px; }
-  #duelend li .dmug { grid-row: auto; }
-  #duelend .won { --m: 88px; }
-  #duelend .line { flex-direction: column; justify-self: center; gap: 6px; }
-  #duelend strong { font-size: 40px; }
+  #duelend ul { grid-template-columns: auto auto; gap: 20px clamp(10px, 3.4vw, 14px); padding: 32px clamp(30px, 10vw, 44px) 38px; }
+  #duelend li { gap: 8px clamp(10px, 3.4vw, 14px); --m: clamp(52px, 16vw, 64px); }
+  #duelend li .dmug { grid-row: span 2; }
+  #duelend li :is(.way, .way.timed) { --s: clamp(35px, 11.4vw, 46px); --gap: clamp(8px, 2.6vw, 11px); grid-area: 2 / 2; }
+  #duelend li .sign { grid-area: 1 / 2; }
+  #duelend .beat { gap: 14px; --m: 48px; }
+  #duelend strong { font-size: 30px; }
   #end[data-duel=swap] .row { left: 0; right: 0; justify-content: center; }
 }
 /* --- And sideways --- */
@@ -127,9 +162,10 @@ body[data-finale=leap] #end[data-duel] { opacity: 0; pointer-events: none; }
   /* Beside those who stand there, not before their heads. */
   #end[data-duel=over] .panel { padding-left: 50vw; }
   #end[data-duel=over] .row { position: absolute; left: 0; right: 50vw; bottom: max(3vh, env(safe-area-inset-bottom)); justify-content: center; margin: 0; }
-  #duelend ul { flex-direction: column; gap: 10px; margin-top: 2px; padding: 22px 50px 26px; }
-  #duelend li { grid-template-columns: 64px 84px auto; gap: 14px; --m: 46px; }
-  #duelend li .dmug { grid-row: auto; }
-  #duelend .won { --m: 62px; }
-  #duelend .way i { width: 30px; height: 30px; }
+  #duelend ul { grid-template-columns: auto auto; gap: 8px 14px; margin-top: 2px; padding: 24px 46px 28px; }
+  #duelend li { gap: 3px 14px; --m: 54px; }
+  #duelend li .dmug { grid-row: span 2; }
+  #duelend li :is(.way, .way.timed) { --s: 40px; --gap: 11px; grid-area: 2 / 2; }
+  #duelend li .sign { grid-area: 1 / 2; }
+  #duelend .way .when strong { font-size: 21px; }
 }

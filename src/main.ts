@@ -532,11 +532,13 @@ function finish(): void {
   stage.results(session.world, session.me);
   stage.show('end');
   const { duel: fight } = session.world;
-  const won = fight ? duelScreens.over(session.world, session.me) : showResults(session.world, session.me, stage.spots(), hud.ending);
+  const chime = () => sound.play(won === undefined ? 'off' : won ? 'win' : 'lose');
+  const won = fight ? duelScreens.over(session.world, session.me, chime) : showResults(session.world, session.me, stage.spots(), hud.ending);
   $('again').hidden = !!lobby && (!lobby.hosting || session.world.duel?.runs.length === 1);
   $('hold2').hidden = !$('again').hidden || fight?.runs.length === 1;
   offerSeat();
-  sound.play(won === undefined ? 'off' : won ? 'win' : 'lose');
+  // After both rounds of a duel it waits for the crown.
+  if (fight?.runs.length !== 2) chime();
   // Called off: nobody won, so there is nothing to tell. Nor does anybody wait for a show between two rounds.
   if (won === undefined || fight) return void reel.offer();
   // Without it the ending is what it was.

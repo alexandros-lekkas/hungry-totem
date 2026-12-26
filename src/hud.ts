@@ -346,7 +346,8 @@ export class Hud {
     tip.classList.toggle('aside', !!aside);
     tip.hidden = false;
     this.told = place;
-    this.tipUntil = time + 2.4 + text.length * 0.06;
+    // The riddle of a duel is all they have to go by: it stands longer.
+    this.tipUntil = time + 2.4 + text.length * 0.06 + (document.body.classList.contains('dueling') && isOpening(text) ? 4 : 0);
     this.tipLast = time + 20;
   }
 
@@ -399,7 +400,7 @@ export class Hud {
     if (this.telling) this.hintRest = Math.max(this.hintRest, time + 2);
     // First only the goal, large, in the middle. The totem and the rest wait their turn.
     const since = time - this.playFrom;
-    const opening = p.role !== 'killer' && p.status === 'up' && p.hp === 3 && p.carry < 0 && p.hiding < 0 && !world.bloodMoon && world.sailing <= 0 && this.near < 0.1 && !world.players.some((q) => q.status === 'down') && since < 4;
+    const opening = p.role !== 'killer' && p.status === 'up' && p.hp === 3 && p.carry < 0 && p.hiding < 0 && !world.bloodMoon && world.sailing <= 0 && this.near < 0.1 && !world.players.some((q) => q.status === 'down') && since < (world.duel ? 1.5 : 4);
     hud.classList.toggle('opening', opening);
     // In your first match the boat's sign stays beside its parts.
     hud.classList.toggle('newcomer', !!this.fresh && p.role !== 'killer');

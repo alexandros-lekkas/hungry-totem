@@ -144,7 +144,10 @@ const WAKE: Record<KillerLook, string[]> = {
 
 /** What a match begins with, for whoever it is. It stays true for a while. */
 const begins = [OPENING, DEAL, ...Object.values(WAKE), ...Object.values(TONIGHT), Object.values(FOR_HIM)].flat().map((l) => l.split('{n}'));
-export const isOpening = (text: string) => begins.some(([a, b]) => (b === undefined ? text === a : text.startsWith(a) && text.endsWith(b)));
+export const isOpening = (text: string) => begins.some(([a, b]) => (b === undefined ? text === a : text.startsWith(a) && text.endsWith(b)))
+  || Object.values(RIDDLE).some((r) => text === fill(CLUE, { part: 'propeller', riddle: r }));
+/** What a duel begins with for whoever runs. There is no time to look for it on the whole island. */
+const CLUE = '{Part}. {Riddle}';
 
 // --- Said to whoever holds it ----------------------------------------------------------------------------
 
@@ -903,9 +906,20 @@ export class Story {
     const tonight = this.fresh(TONIGHT[nightOf(w)] ?? []);
     for (const p of w.players) {
       if (p.role === 'killer') this.say(p.id, WAKE[w.killerLook], 6, {}, 1, 14);
+      else if (w.duel) this.clue(p);
       else this.say(p.id, p.role === 'traitor' ? DEAL : tonight ?? OPENING, 6, { n: friends }, w.out ? 10 : 1.2, 14);
       if (tonight && p.role !== 'survivor') this.later.push({ to: p.id, line: p.role === 'killer' ? FOR_HIM[tonight] ?? tonight : tonight, at: w.time + (p.role === 'killer' ? w.killerWait + 1 : 10) });
     }
+  }
+
+  /** Theirs alone. If they cannot solve it, `mercy` gives the name later. */
+  private clue(p: Player): void {
+    const [part] = this.game.parts;
+    const { name } = placeOf(part);
+    this.told.set(part.id, { place: name, at: this.game.world.time, times: 0 });
+    // A computer player solves every other riddle.
+    if (!p.bot) this.say(p.id, fill(CLUE, { part: part.kind, riddle: RIDDLE[name] ?? name }), 9, {}, 1.6, 14, { about: part.kind as Sign });
+    else if (this.rng() < 0.5) this.game.events.push({ type: 'tip', to: p.id, text: part.kind, place: name });
   }
 
   private watchItems(w: World): void {
