@@ -29,8 +29,6 @@ import { GunHold } from './musket';
 import { stuff as CORD } from './things';
 import { toySide } from './toyhand';
 import { AWAY, Cord, LIFT, faceAt, seatAt, type Desk } from './toil';
-import { makeBadge } from './badge';
-import type { Thing } from '../wardrobe';
 
 export { heard, moodOf, type Mood } from './motion';
 export { inFront } from './firstperson';
@@ -188,30 +186,6 @@ export class Person {
   private flowers?: THREE.Mesh;
   /** They come down from above: how much of the way is left, 1 to 0. */
   private falls = 0;
-  /** What they have earned, a pin on their clothes (src/wardrobe.ts). */
-  badge?: Thing;
-  private pinned?: THREE.Mesh;
-  /** It comes towards them: how much of the way is left, 1 to 0. */
-  private comes = 0;
-  /** Pinned on while everybody looks. */
-  receive(thing: Thing): void {
-    this.badge = thing;
-    this.comes = 1;
-  }
-  private pin(dt: number): void {
-    if (this.badge && this.pinned?.name !== this.badge && this.body.ready) {
-      this.pinned?.removeFromParent();
-      this.bones[CHEST].add((this.pinned = makeBadge(this.badge, this.body.geometry, this.f.neck, this.rest[CHEST])));
-      // On a card all of them is drawn in front of the world. What is new has to be told so, though they have as many parts as before.
-      this.root.userData.inFront = false;
-    }
-    const { pinned } = this;
-    if (!pinned) return;
-    // Ghosts have nothing on.
-    pinned.visible = !!this.badge && !this.first && !this.ghost;
-    this.comes = Math.max(0, this.comes - dt / 0.45);
-    pinned.scale.setScalar(1 + this.comes * this.comes * 5);
-  }
   /**
    * Low can be chosen while playing: hair settles onto head and chest, then its bones leave the skeleton, and nothing is worked out for
    * them. When it moves again the bones come back at rest. The shape is everybody's who looks the same, so it follows them again only
@@ -467,7 +441,6 @@ export class Person {
     const visible = (p.status !== 'escaped' || p.emote > 0 || p.seat > 0) && (p.hiding < 0 || slipping) && (this.out >= 0 || this.first);
     this.root.visible = visible && this.body.ready;
     if (this.wears || this.flowers) this.adorn(dt);
-    if (this.badge || this.pinned) this.pin(dt);
     if (!visible) {
       this.started = false;
       this.own?.hide();

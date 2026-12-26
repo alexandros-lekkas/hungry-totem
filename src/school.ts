@@ -29,17 +29,6 @@ export function fillSchool(box: HTMLElement, open: Open): void {
     one.className = `chapter${hasDone(card.id) ? ' done' : ''}`;
     one.innerHTML = `<button type="button"><img src="/art/school-${card.id}.webp" width="480" height="300" alt="" /><span>${card.title}</span><b>${icon('tick')}</b></button>`;
     (one.firstElementChild as HTMLElement).onclick = () => (card.picks ? choose(box, card, open) : open(card));
-    if (card.picks) {
-      const row = document.createElement('div');
-      row.className = 'whose';
-      row.append(...card.picks.map((pick) => {
-        const face = document.createElement('button');
-        Object.assign(face, { type: 'button', className: 'who-face', innerHTML: icon(`face-${pick}`), onclick: () => open(card, pick, from(card)) });
-        face.setAttribute('aria-label', pick);
-        return face;
-      }));
-      one.append(row);
-    }
     return one;
   }));
 }

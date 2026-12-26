@@ -19,10 +19,9 @@ import { NUMBERS, sizeFor } from '../sim/island';
 import type { Mover } from '../sim/move';
 import { UPRIGHT, type Prop, type Quat } from '../sim/props';
 import { cleanShow } from '../sim/show';
-import { plain } from '../safe';
+import { cleanLook, plain } from '../safe';
 import { honestNight } from './shapes';
 import { DUEL_SIZE } from '../sim/duel';
-import { cleanLook } from '../wardrobe';
 
 const FLAG = 'flag';
 const TURN = 'turn';
@@ -207,7 +206,7 @@ const pick = (row: Row, keys: string[]) => keys.map((key) => row[key]);
 
 export const packInfo = (world: World): Info => ({
   world: Object.fromEntries(TEXTS.world.map((key) => [key, (world as Row)[key]])),
-  players: world.players.map((p) => pick(p, TEXTS.players)),
+  players: world.players.map((p) => TEXTS.players.map((key) => key === 'look' ? cleanLook(p.look) : (p as Row)[key])),
   items: world.items.map((i) => pick(i, TEXTS.items)),
   props: world.props.map((o) => pick(o, TEXTS.props)),
 });

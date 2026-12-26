@@ -2,7 +2,7 @@
  * The list of open rooms behind Play. Whoever hosts says so (`showRoom`), whoever looks for a game sees them (`watchRooms`).
  * deploy/rooms.js keeps the list. Without it, offline or over its limits, there is no list, and codes and links work as ever.
  */
-import { nth } from '../safe';
+import { cleanLook } from '../safe';
 import { decent } from './names';
 import { BUILD } from './newpage';
 import { prove } from './proof';
@@ -31,7 +31,7 @@ export function cleanRooms(from: unknown, mine = wanted?.code): OpenRoom[] {
     if (!r || typeof code !== 'string' || !/^[A-HJ-NP-Z]{5}$/.test(code) || seen.has(code)) return [];
     seen.add(code);
     const most = count(r.most, 8), people = count(r.people, 8);
-    return people >= most ? [] : [{ code, host: decent(r.host) || 'Tourist', look: nth(r.look, 2 ** 32), people, most, playing: r.playing === true }];
+    return people >= most ? [] : [{ code, host: decent(r.host) || 'Tourist', look: cleanLook(r.look), people, most, playing: r.playing === true }];
   }).slice(0, SHOWN);
 }
 
@@ -99,7 +99,7 @@ async function say(mine: number, again = false): Promise<void> {
   let wait = BEAT;
   try {
     // A page that closes has no time left to sign, so its goodbye is ready beforehand.
-    const [word, bye] = await Promise.all([signed(code, { code, n: number, host: decent(host), look, people, playing, build: BUILD }), signed(code, { code, n: number + 1, gone: true })]);
+    const [word, bye] = await Promise.all([signed(code, { code, n: number, host: decent(host), look: cleanLook(look), people, playing, build: BUILD }), signed(code, { code, n: number + 1, gone: true })]);
     // The room's key is not here: nobody would believe me.
     if (!word || !bye || mine !== round) return;
     listed = { code, bye };

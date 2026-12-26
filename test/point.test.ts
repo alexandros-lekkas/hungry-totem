@@ -1,4 +1,4 @@
-/** The people of the camp, the wardrobe and the album are made up by stage.ts, not by a match: every emote must find all it reads, or one bad number blackens the whole picture. */
+/** The people of the camp, the character picker and the album are made up by stage.ts, not by a match: every emote must find all it reads, or one bad number blackens the whole picture. */
 import { beforeAll, expect, it, vi } from 'vitest';
 import type * as THREE from 'three';
 import { EMOTES } from '../src/sim/emotes';

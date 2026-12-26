@@ -5,7 +5,6 @@ import { busy } from './net/newpage';
 import { LEVEL, PHONE, quality, type Choice } from './render/quality';
 import { DEEDS, RANGE, SECOND, capOf, choose, follow, moveKey, reset, settings, swaying, usable, type Deed } from './settings';
 import { beside, deeper, icon, range } from './ui';
-import { wardrobe } from './wardrobe';
 import type { Whole } from './whole';
 import raft from './ui/raft.webp';
 import keydark from './ui/keydark.webp';
@@ -32,9 +31,6 @@ export class SettingsBoard {
   private mics: MediaDeviceInfo[] = [];
   /** Its wood, fetched before anybody opens it, or slow browsers show the words first. */
   private wood = [raft, keydark, knob].map((src) => Object.assign(new Image(), { src }));
-
-  /** Only for whoever has something to lose. */
-  private kept = make('p', 'kept', 'Your things live in this browser. Clear it and they are gone.');
 
   constructor(private touch: boolean, whole: Whole) {
     // What you see, what you hear, and below both what needs the whole width. One half under the other where two have no room.
@@ -66,7 +62,7 @@ export class SettingsBoard {
     const foot = make('div', 'row');
     if (!touch) foot.append(Object.assign(make('button', 'btn', 'Keys'), { id: 'rekey', onclick: () => this.turn(true) }));
     foot.append(this.fresh(() => { quality.choose('auto'); reset('rest'); }));
-    last.append(this.pick('Quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ...(PHONE ? [] : [['ultra', 'Ultra'] as [string, string]])], () => quality.choice, (v) => quality.choose(v as Choice)), foot, this.kept);
+    last.append(this.pick('Quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ...(PHONE ? [] : [['ultra', 'Ultra'] as [string, string]])], () => quality.choice, (v) => quality.choose(v as Choice)), foot);
     this.fillKeys();
     this.out.ariaLabel = 'Back';
     this.out.onclick = () => this.back();
@@ -119,7 +115,6 @@ export class SettingsBoard {
   }
   private show(): void {
     for (const row of this.rows) row();
-    this.kept.hidden = !wardrobe.own.length;
   }
 
   // --- Rows ------------------------------------------------------------------------------------------------------

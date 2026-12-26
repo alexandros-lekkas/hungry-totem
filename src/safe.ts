@@ -17,3 +17,6 @@ export const nth = (v: unknown, of: number): number => {
   const n = Math.trunc(Number(v)) || 0;
   return Number.isFinite(n) ? ((n % of) + of) % of : 0;
 };
+
+/** Older clients add multiples of eight for a badge. Keep only the character. */
+export const cleanLook = (value: unknown): number => nth(value, 8);

@@ -14,7 +14,6 @@ import { Poof } from './poof';
 import { Person, lookKey, makeBody } from './person';
 import { Thicket, type Lurk } from './thicket';
 import { Maw } from './bored';
-import { thingOf } from '../wardrobe';
 
 const LIFT = 9;
 /** Into a face: he squashes this long while the smoke closes, and only then is somebody else in it. Out of it he is quicker. */
@@ -140,7 +139,6 @@ export class Guises {
         // With all that friend wears, or he would give himself away.
         const twin = twinOf(real.players, k);
         people[i].wears = !!twin && people[twin.id].wears;
-        people[i].badge = twin && thingOf(twin.look);
         group.add(people[i].root);
       }
       this.worn = face;

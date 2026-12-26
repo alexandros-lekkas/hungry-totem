@@ -23,10 +23,9 @@ import type { Shared } from './wire';
 import { stands } from '../sim/island';
 import { guessGame, loadGame, type Saved } from '../sim/save';
 import { newKey, roomSecret, setRoomSecret } from './keep';
-import { plain } from '../safe';
+import { cleanLook, plain } from '../safe';
 import { Parts, cut, type Part } from './parts';
 import { base64, cleanShare, freshKey, join, needed, seal, split, squeeze, unbase64, unseal, unsqueeze, type Share } from './heir';
-import { cleanLook, personOf } from '../wardrobe';
 
 /** Picked as the killer: a computer player, whichever. */
 export const COMPUTER = -1;
@@ -242,7 +241,7 @@ export function fillWithBots(seats: Seat[], total: number): Seat[] {
   while (full.length < Math.min(total, MAX_PLAYERS)) {
     // Nobody looks like somebody else, whatever clothes people picked.
     let look = 0;
-    while (full.some((s) => personOf(s.look) === look)) look++;
+    while (full.some((s) => cleanLook(s.look) === look)) look++;
     full.push({ name: names[full.length % names.length], bot: true, look });
   }
   return full;
@@ -322,6 +321,7 @@ export class Lobby {
 
   /** `resume`: the pack from before a reload. With `hosting` the match goes on at once. Without, somebody else may run it by now: that is looked into first. */
   constructor(readonly code: string, public hosting: boolean, private self: Member, private on: LobbyEvents, private join: Connect = connect, private key = newKey(code), resume?: string, private resting = false) {
+    this.self = { ...self, look: cleanLook(self.look) };
     this.turns = new Turns(kept(`turns ${code}`));
     this.rounds = new Rounds(kept(`rounds ${code}`));
     this.rules = this.shelved();

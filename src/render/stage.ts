@@ -38,7 +38,6 @@ import { draws, shades, slim, whole } from './thrift';
 import { breathe, warm } from './warm';
 import type { View } from './view';
 import type { DecorKind } from '../sim/island';
-import { thingOf } from '../wardrobe';
 
 export type Show = 'menu' | 'lobby' | 'end' | 'card';
 interface Shot {
@@ -546,7 +545,6 @@ export class Stage {
     });
     const who = garland.wearer(list);
     this.friends.forEach((a, i) => (a.person.wears = i === who));
-    this.friends.forEach((a, i) => (a.person.badge = thingOf(list[i].look)));
   }
 
   /** The ones to the left and right of you in the row, ready to step in when an arrow is pressed. */

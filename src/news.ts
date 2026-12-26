@@ -25,6 +25,8 @@ export const NEWS: News[] = [
       'The fishing shack has a proper fish now, glass floats and a lamp.',
       'Key signs are clearer. Moving the mouse no longer looks like a click.',
       'Key signs no longer cover the photos in the post office.',
+      'Pick your killer on a page of its own in How to play.',
+      'Badges are gone.',
     ],
     pictures: ['fishing-shack', 'walk-look'],
   },

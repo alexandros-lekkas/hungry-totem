@@ -14,7 +14,6 @@ body:has(#settings:not([hidden])) :is(#pause, #menu > :not(#scene)) { visibility
 .set > .btn.round { margin-left: auto; }
 .sets .row { justify-content: flex-end; }
 .sets .row .btn { min-height: 60px; }
-.last > .kept { flex-basis: 100%; margin: 0; padding: 4px 0 2px; text-align: center; text-wrap: balance; font: 400 17px/1.1 var(--ui-hand); color: #c3b49b; }
 .sets .row .btn.quiet { font-size: 20px; color: #c3b49b; }
 .sets .row .btn.quiet:is(:hover, :focus-visible) { color: var(--ui-paper); }
 .sets .row .btn.quiet.sure { color: #ffb0a0; }
@@ -126,5 +125,5 @@ body:has(#settings:not([hidden])) :is(#pause, #menu > :not(#scene)) { visibility
   }
   @container settings (min-width: 760px) { .last > * { flex-basis: calc(50% - 27px); } }
   /* A phone has one choice fewer. */
-  .fingers .last > :not(.kept) { flex-basis: calc(50% - 27px); }
+  .fingers .last > * { flex-basis: calc(50% - 27px); }
 }
