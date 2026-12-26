@@ -1,7 +1,12 @@
 /* The very first time: how to walk and how to look round, until each has been done (hud.ts says when, touch.ts shows it). */
 #hint > b, #thumbs .how > b { font: 400 24px / 1 var(--ui-cut); color: var(--ui-paper); text-shadow: var(--ui-cutout); white-space: nowrap; }
-#hint > .looks { position: relative; width: 46px; height: 46px; margin: 0 38px 0 58px; }
-#hint > .looks > svg { width: 100%; height: 100%; }
+/* The arrows stay put. At either end of the stroke there is still daylight beside the mouse. */
+.looks { display: grid; place-items: center; width: 94px; height: 54px; background: url(./ui/look-arrows.svg) center / contain no-repeat; }
+.looks::before { content: ''; width: 34px; height: 46px; background: url(./ui/look-mouse.svg) center / contain no-repeat; }
+@media (prefers-reduced-motion: no-preference) {
+  .looks::before { animation: look-around 2s ease-in-out infinite; }
+}
+@keyframes look-around { 0%, 100% { translate: -5px 0; } 50% { translate: 5px 0; } }
 
 #thumbs .how { position: absolute; z-index: 3; width: 60px; height: 60px; pointer-events: none; filter: drop-shadow(0 2px 3px #000a); }
 #thumbs .how[hidden] { display: none; }
@@ -17,12 +22,12 @@
 /* A tablet's stick is larger (touch.css). */
 @media (min-width: 700px) and (min-height: 700px) { #thumbs .how.move > b { bottom: 158px; } }
 
-:is(#hint .looks, #thumbs .how.look)::before, :is(#hint .looks, #thumbs .how.look)::after { content: ''; position: absolute; top: calc(50% - 11px); border: 11px solid transparent; }
-:is(#hint .looks, #thumbs .how.look)::before { right: calc(100% + 5px); border-right-color: var(--ui-lamp); }
-:is(#hint .looks, #thumbs .how.look)::after { left: calc(100% + 5px); border-left-color: var(--ui-lamp); }
+#thumbs .how.look::before, #thumbs .how.look::after { content: ''; position: absolute; top: calc(50% - 11px); border: 11px solid transparent; }
+#thumbs .how.look::before { right: calc(100% + 5px); border-right-color: var(--ui-lamp); }
+#thumbs .how.look::after { left: calc(100% + 5px); border-left-color: var(--ui-lamp); }
 
 @media (prefers-reduced-motion: no-preference) {
-  #hint .looks > svg, #thumbs .how.look > svg { animation: first-look 1.6s ease-in-out infinite; }
+  #thumbs .how.look > svg { animation: first-look 1.6s ease-in-out infinite; }
   #thumbs .how.move > svg { animation: first-move 1.6s ease-in-out infinite; }
 }
 @keyframes first-look { 0%, 100% { translate: -14px 0; } 50% { translate: 14px 0; } }

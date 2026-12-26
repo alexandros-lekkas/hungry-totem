@@ -154,19 +154,23 @@ body:has(#emotes:not([hidden])) #hud :is(#goal, #crew, #top, #foot, #signs, #mar
 #prompt, #hint { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 /* #prompt is hidden: src/render/interact.ts hangs it on the thing itself, and the thumb button and screen readers read it here. */
 #hud kbd:not(#signs kbd) { display: grid; place-items: center; min-width: 52px; height: 54px; padding: 0 13px 6px; border: 0 solid transparent; border-image: url(./ui/key.svg) 22 20 25 20 fill / 22px 20px 25px 20px; font: 400 25px / 1 var(--ui-cut); color: var(--ui-ink); text-shadow: none; }
-#hint { font-size: 17px; opacity: 0.92; }
-#hint > :is(svg, img, .sheeted) { width: 30px; height: 30px; filter: drop-shadow(0 1px 2px #000); }
-#hud #hint kbd { min-width: 38px; height: 40px; padding: 0 9px 5px; font-size: 19px; border-image-width: 17px 15px 20px 15px; }
+/* Align on the bottom row of keys even when W is present. The painted face sits 3px above centre. */
+#hint { align-items: flex-end; gap: 10px; }
+#hint > b { display: flex; align-items: center; height: 54px; padding-bottom: 6px; }
+#hint > :is(svg, img, .sheeted) { width: 38px; height: 38px; margin-bottom: 11px; filter: drop-shadow(0 1px 2px #000); }
+#hint > kbd + kbd { margin-left: -17px; }
+#hint > kbd + :is(svg, img, .sheeted, b) { margin-left: -4px; }
+#hint > b + .looks { margin-left: 22px; }
 /* A button of the mouse, drawn on its key and no larger. */
 #hud :is(#hint, #bag, #trick, #bargain, #night :not(.deed)) kbd > svg { width: 1.3em; height: 1.3em; margin: 0; filter: none; }
-#hint u { width: 10px; }
-.wasd { display: grid; grid-template-columns: repeat(3, 38px); gap: 3px 5px; }
-.wasd kbd:first-child { grid-column: 2; }
+/* The transparent edges of 52 × 54 caps overlap. Wider bindings grow their own column. */
+.wasd { display: grid; grid-template-columns: repeat(3, max-content); justify-items: center; }
+#hint > kbd, .wasd kbd, .looks { filter: drop-shadow(0 0 1.5px #24161ad9); }
+.wasd kbd { margin-inline: -4.5px; -webkit-text-stroke: 0.6px; }
+/* A long forward binding can overhang the empty places on either side of it. */
+.wasd kbd:first-child { grid-column: 2; margin-inline: -1.8em; }
+.wasd kbd:not(:first-child) { margin-top: -9px; }
 .wasd kbd:nth-child(2) { grid-column: 1; }
-/* A key is 52 by 54 px, and its picture has an empty edge: this leaves the same 2 px between them both ways. */
-#hint .wasd { grid-template-columns: repeat(3, 43px); gap: 0; margin-right: 12px; }
-#hint .wasd kbd:not(:first-child) { margin-top: -9px; }
-#hint .wasd + b { align-self: flex-end; margin-bottom: 19px; }
 #status { position: absolute; left: var(--edge); bottom: max(22px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(4, auto); align-items: center; gap: 9px 10px; }
 #hearts, #bag { display: flex; gap: 3px; }
 #hearts { transition: opacity 0.7s; }

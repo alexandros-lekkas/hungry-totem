@@ -5,6 +5,7 @@
 import type * as THREE from 'three';
 import { note } from './note';
 import './tutorial.css';
+import { lookSign, walkKeys } from './who';
 import { pictured } from './acts';
 import { icon, pic } from './hud-icons';
 import { capOf, follow, type Deed } from './settings';
@@ -195,8 +196,8 @@ export class Tutorial {
       // The keys lie under your feet and go after the first steps: the lantern shows the way.
       this.stood ??= { x: p.x, z: p.z };
       if (!this.touch && dist(this.stood, p) > 2 && since < STUCK) return undefined;
-      if (!seen) return { near, html: `<em class="swipe">${icon(this.touch ? 'finger' : 'mouse')}</em>` };
-      return { ...(this.touch ? { at } : { low: true }), near, html: this.touch ? '<em class="stick"><i></i></em>' : `<div class="wasd">${(['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const).map((k) => `<kbd>${capOf(k, button)}</kbd>`).join('')}</div>` };
+      if (!seen) return { near, html: this.touch ? `<em class="swipe">${icon('finger')}</em>` : lookSign };
+      return { ...(this.touch ? { at } : { low: true }), near, html: this.touch ? '<em class="stick"><i></i></em>' : walkKeys() };
     }
     if (picture === 'run') return { ...(!this.touch ? { low: true } : seen && { at }), near, html: this.touch ? `<em>${pic('run')}</em>` : `<kbd class="hold">${capOf('ShiftLeft', button)}</kbd><em>${pic('run')}</em>` };
     return { at, near, html: key || badge ? this.deed(key ?? 'KeyE', picture, badge, near) : `<em>${pic(picture)}</em>` };

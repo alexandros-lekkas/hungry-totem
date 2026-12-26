@@ -24,10 +24,10 @@
 #night .thing > div > em { position: relative; display: block; width: 50px; height: 50px; font-style: normal; filter: drop-shadow(0 2px 3px #0008); }
 #night .thing > div > em > b { position: absolute; right: -9px; bottom: -6px; width: 25px; height: 25px; padding: 4px; border-radius: 50%; background: var(--ui-disc); box-shadow: 0 0 0 2.5px var(--ui-edge); }
 #night .thing > div > kbd.hold { padding: 5px 13px 1px; border-image-source: url(./ui/key-down.svg); filter: drop-shadow(2px 0 0 var(--ui-lamp)) drop-shadow(-2px 0 0 var(--ui-lamp)) drop-shadow(0 2px 0 var(--ui-lamp)) drop-shadow(0 -2px 0 var(--ui-lamp)); }
-#night .wasd { grid-template-columns: repeat(3, 44px); }
-#hud #night .wasd kbd { min-width: 44px; height: 46px; padding: 0 9px 5px; font-size: 21px; }
+#night .thing.free > div:has(.looks, .wasd, .hold) { scale: 1; }
+#night .thing > div:has(.hold) > em { width: 38px; height: 38px; }
 
-#night .thing > div:has(> .stick, > .swipe) { padding: 0; border-image-source: none; }
+#night .thing > div:has(> .stick, > .swipe, > .looks, > .wasd, > .hold) { padding: 0; border-image-source: none; }
 /* From afar: the same round sign that hangs on the thing once you are there (interact.css). */
 #night .thing > div:has(.deed) { padding: 0 0 30px; border-image-source: none; scale: 1; }
 #night .deed { position: relative; width: 64px; height: 64px; border-radius: 50%; box-sizing: border-box; padding: 9px; background: url(./ui/disc.svg) center / 100%; box-shadow: 0 3px 9px #000a; color: var(--ui-paper); }

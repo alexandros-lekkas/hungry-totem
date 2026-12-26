@@ -19,6 +19,10 @@ export const capFor = (key: Deed): string => `<kbd>${capOf(key, sign)}</kbd>`;
 /** With the second key, for whoever has no right button to hold. */
 export const capsFor = (key: Deed): string => capsOf(key, sign).map((cap) => `<kbd>${cap}</kbd>`).join('');
 
+/** Read the layout again each time, including after a rebind. */
+export const walkKeys = () => `<div class="wasd">${(['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const).map(capFor).join('')}</div>`;
+export const lookSign = '<span class="looks" aria-hidden="true"></span>';
+
 interface Can { picture: string; badge?: string; word: string; key?: Deed }
 const HIT: Can = { key: 'Click', picture: 'swipe', word: 'Hit' };
 const LISTEN: Can = { picture: 'ear', word: 'Stand still' };

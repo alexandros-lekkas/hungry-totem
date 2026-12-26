@@ -17,7 +17,7 @@ import { type Deed } from './settings';
 import { MOVED, STANDS } from './sim/bored';
 import { FACE_SLIPS, FACE_TIME, FACE_WAIT, SUNK, THINGS, POSED, UNSEEN, WATCHED, Claws, masked, posing, twinOf, watched } from './sim/gimmick';
 import { unarmed } from './sim/prowl';
-import { canRow, capFor, capsFor, firstTime, met, titleOf, whoIs, type Who } from './who';
+import { canRow, capFor, capsFor, firstTime, lookSign, met, titleOf, walkKeys, whoIs, type Who } from './who';
 import { Lines, type Tip } from './lines';
 import { Found, WORDS } from './found';
 import { Taken } from './taken';
@@ -898,7 +898,7 @@ export class Hud {
     if (need('look') || need('move')) {
       this.hinted = undefined;
       this.hintRest = time + 4;
-      if (!this.touch) html = `${this.first.move ? `<div class="wasd">${(['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const).map(capFor).join('')}</div><b>Walk</b>` : ''}${this.first.look ? `<span class="looks">${icon('mouse')}</span><b>Look</b>` : ''}`;
+      if (!this.touch) html = `${this.first.move ? `${walkKeys()}<b>Walk</b>` : ''}${this.first.look ? `${lookSign}<b>Look</b>` : ''}`;
     } else if (p.status === 'up' && p.hiding < 0 && time - this.playFrom > 4 && !this.telling) {
       // The battery is slow going alone and light for two.
       if (heavy && this.hinted === 'heavy' && (p.load ?? 1) >= 1) this.done('heavy');
