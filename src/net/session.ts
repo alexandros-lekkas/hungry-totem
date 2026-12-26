@@ -4,9 +4,9 @@ import type { Duel } from '../sim/duel';
 import { Game, KILLER_WAIT, TICK, idleInput, movePlayer, type GameEvent, type Input, type Player, type Seat, type World } from '../sim/game';
 import { mix } from '../sim/exact';
 import { buildIsland, setMovable, landHeight } from '../sim/island';
-import { masked, reins } from '../sim/gimmick';
+import { HIMSELF, masked, posing, reins } from '../sim/gimmick';
 import { canTouch, dragged, jostle } from '../sim/move';
-import { Stride, absent, mayStrike, STRIKE } from '../sim/prowl';
+import { Stride, absent, mayLeap, mayStrike, LEAP, STRIKE } from '../sim/prowl';
 import { looseSolids, type NightName } from '../sim/twists';
 import { made } from '../sim/twists/chaos';
 import { light, raise } from '../sim/musket';
@@ -665,7 +665,7 @@ export class GuestSession implements Session {
   private showing = 0;
   private closer = new Closer();
   /** My own blow, seen at once and not when the host says so: the key it came from, how many ticks ago, and how many blows there were before. */
-  private blow?: { seq: number; ticks: number; swings: number };
+  private blow?: { seq: number; ticks: number; swings: number; /** Out of a part: so long before he swings. */ wait: number };
 
   /** What a match looks like that has just begun. Nothing until a whole snapshot has arrived. */
   static look(first: Uint8Array, match: number, told: Info, me: number): { world: Shared; info: Info } | undefined {
@@ -814,7 +814,8 @@ export class GuestSession implements Session {
       setMovable(looseSolids(this.rolled(this.pending.length)));
       this.move(keys);
       this.pending.push(keys);
-      if (input.act && !this.blow && mayStrike(this.world, this.self)) this.blow = { seq: this.count.seq, ticks: 0, swings: this.self.swings };
+      const leaps = mayLeap(this.world, this.self);
+      if (input.act && !this.blow && (leaps || mayStrike(this.world, this.self))) this.blow = { seq: this.count.seq, ticks: 0, swings: this.self.swings, wait: leaps ? LEAP : 0 };
       else if (this.blow) this.blow.ticks++;
     }
     if (++this.ticks % 2) return;
@@ -904,11 +905,13 @@ export class GuestSession implements Session {
   private showBlow(out: Player): void {
     const { blow, self } = this;
     if (!blow) return;
-    const left = STRIKE - blow.ticks * TICK;
+    const left = STRIKE + blow.wait - blow.ticks * TICK;
     // The host has struck too, or has had the key and did not.
     const heard = (this.pending[0]?.[0] ?? this.count.seq + 1) > blow.seq + 1;
-    if (self.swings !== blow.swings ? left <= 0 : (heard && self.windup <= 0) || left < -1.5) this.blow = undefined;
-    else if (self.status === 'up' && self.limp <= 0) Object.assign(out, { windup: Math.max(0, left), swings: blow.swings + (left > 0 ? 0 : 1) });
+    // What the host last said is as old as the keys he has not answered.
+    const refused = blow.wait ? posing(self) || (self.windup <= 0 && left + this.pending.length * TICK < STRIKE - 0.05) : self.windup <= 0;
+    if (self.swings !== blow.swings ? left <= 0 : (heard && refused) || left < -1.5) this.blow = undefined;
+    else if (self.status === 'up' && self.limp <= 0) Object.assign(out, { ...(posing(out) ? { guise: HIMSELF } : {}), windup: left > STRIKE ? 0 : Math.max(0, left), swings: blow.swings + (left > 0 ? 0 : 1) });
   }
 
   /** What the totem says to me comes at once. Everything else when the picture gets there. */

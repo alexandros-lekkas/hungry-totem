@@ -4,7 +4,7 @@
  */
 import { IN_BOAT, KILLER_WAIT, REVEAL_TIME, TICK, isPart, type Player, type World } from './game';
 import { pestered } from './hive';
-import { masked, posing } from './gimmick';
+import { HIMSELF, masked, posing } from './gimmick';
 import { cos, sin } from './exact';
 import { clearLine, dist } from './island';
 import { Pose, canTouch } from './move';
@@ -56,6 +56,9 @@ export const STRIKE = 0.3;
 /** Whether a strike key would start a blow now, as in game.ts. A guest asks, to see his own without waiting for the host. */
 export const mayStrike = (w: World, p: Player) => p.role === 'killer' && w.phase === 'play' && !unarmed(w, p) && !pestered(w, p) && p.status === 'up' && p.limp <= 0 && p.stun <= 0 && p.snared <= 0
   && p.hiding < 0 && p.carry < 0 && p.grip < 0 && p.cooldown <= 0 && p.windup <= 0 && !masked(p) && !posing(p) && p.pose !== Pose.dive && p.pose !== Pose.slide;
+/** The same for the Junkman lying there as a part: he bursts out first, and the blow follows by itself so many seconds later (game.ts). */
+export const mayLeap = (w: World, p: Player) => posing(p) && mayStrike(w, { ...p, guise: HIMSELF });
+export const LEAP = 0.2;
 /** Metres from him to them that a blow carries, middle to middle: as far as the head of the weapon is drawn (test/blow.test.ts measures it). */
 export const reachOf = (w: World) => (w.killerLook === 'fisherman' ? 2.75 : 3);
 /** Whom his blow lands on if it lands now, the nearest. The drawing asks as well, so that it goes where it hits. `at`: where he sees them. */

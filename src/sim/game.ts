@@ -25,7 +25,7 @@ import { Gadgets, isGadget, mayPocket, type GadgetKind } from './gadgets';
 import { useOf } from './uses';
 import { fendsOff } from './umbrella';
 import { noWait, stillWaits, type Wait } from './ready';
-import { NEXT_BLOW, Prowl, absent, bound, unarmed, STRIKE, struckBy } from './prowl';
+import { NEXT_BLOW, Prowl, absent, bound, unarmed, LEAP, STRIKE, struckBy } from './prowl';
 import { GHOST_EYE, frightens, hurlFar, hurls } from './offer';
 import { Flocks } from './flock';
 import { Toll } from './toll';
@@ -1077,7 +1077,7 @@ export class Game {
       else if (!full && p.grip < 0 && p.cooldown <= 0) {
         if (masked(p) || posing(p)) {
           // Out of the borrowed face first, and the blow follows by itself: 0.4 s from the puff to the hit. A leap takes 0.5: whoever sees it and steps back gets away.
-          p.cooldown = posing(p) ? 0.2 : 0.1;
+          p.cooldown = posing(p) ? LEAP : 0.1;
           this.burst(p, STIFF);
           this.eager.set(p.id, 0.3);
         } else if (p.role === 'killer') {

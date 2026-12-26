@@ -31,7 +31,7 @@ export class Doze {
     if (this.over || w.phase === 'reveal') return;
     const k = w.players[me];
     const walks = !!(input.mx || input.mz || input.jump || input.feed);
-    if (w.phase !== 'play' || w.lesson || w.duel || w.killerLook !== 'junkman' || k?.role !== 'killer' || k.status !== 'up' || k.limp > 0 || k.under > 0 || k.snared > 0 || made(w, k)
+    if (w.phase !== 'play' || w.lesson || w.duel || w.killerLook !== 'junkman' || k?.role !== 'killer' || k.status !== 'up' || k.limp > 0 || k.under > 0 || k.snared > 0 || k.windup > 0 || made(w, k)
       // Whoever walks from the very first moment still sees himself get up.
       || (walks && (this.drawn || !waking(w))) || (input.act && w.killerWait <= 0) || posing(k)) return this.rise();
     if (this.asked >= 0) return w.time - this.asked > ANSWER ? this.rise() : undefined;

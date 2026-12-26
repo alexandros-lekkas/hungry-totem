@@ -423,6 +423,8 @@ export class Motion {
   lid = 1;
   /** Whom the killer's blow goes to: how far to turn, and how far to lean in (or back), in his own metres. */
   private to = { turn: 0, lean: 0, on: false };
+  /** Whom the claw comes down on. It follows them until it is there, wherever his body turns meanwhile. */
+  private mark?: Player;
   /** Seconds since the last punch, swing or throw. */
   punch = 9;
   strike = 9;
@@ -2693,20 +2695,25 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
   /** The blow is drawn to whoever it will land on. On the way down it no longer looks for another. */
   private takeAim(p: Player, world: Mood['world'], dt: number): void {
     const { to, size } = this;
-    if (p.windup > 0 && !this.casting) {
-      const q = world && struckBy(world, p, undefined, reachOf(world) + 0.5);
+    const claw = this.key === 'junkman';
+    if (!claw || p.windup > 0 || this.strike > 0.05 || (this.mark && (this.mark.limp || hypot(this.mark.x - p.x, this.mark.z - p.z) < 0.5))) this.mark = undefined;
+    if ((p.windup > 0 || this.mark) && !this.casting) {
+      const q = this.mark ?? (world ? struckBy(world, p, undefined, reachOf(world) + 0.5) : undefined);
+      if (claw && p.windup > 0) this.mark = q;
       let [turned, lean] = [0, 0];
       if (q) {
         // The rules say whether it lands, and it comes down where they are seen.
         const off = beside.get(q) ?? HERE;
         const [x, z] = [q.x + off.x - p.x, q.z + off.z - p.z];
         const d = hypot(x, z);
-        turned = clamp(angleBetween(p.yaw, Math.atan2(x, z)), -1.2, 1.2);
+        // He throws his whole body round after them.
+        const far = claw ? 2.2 : 1.2;
+        turned = clamp(angleBetween(p.yaw, Math.atan2(x, z)), -far, far);
         // Too far off: he only looks their way, or he would touch them and not hit.
-        if (hypot(q.x - p.x, q.z - p.z) < reachOf(world)) lean = this.key === 'fisherman' ? clamp(d - 1.75, 0, 0.85) : clamp(d - 2.4, 0, 0.5) - clamp(1.35 - d, 0, 0.4);
+        if (world && hypot(q.x - p.x, q.z - p.z) < reachOf(world)) lean = this.key === 'fisherman' ? clamp(d - 1.75, 0, 0.85) : claw ? clamp(d - 1.75, 0, 1.2) : clamp(d - 2.4, 0, 0.5) - clamp(1.35 - d, 0, 0.4);
       }
       if (!to.on) [to.turn, to.lean] = [turned, lean / size];
-      const k = 1 - exp(-20 * dt);
+      const k = 1 - exp((claw ? -45 : -20) * dt);
       to.turn += (turned - to.turn) * k;
       to.lean += (lean / size - to.lean) * k;
     }
@@ -2744,8 +2751,10 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
             const { turn: away, lean } = this.to;
             const come = step(-0.16, 0.01, t) * (1 - step(0.2, 0.5, t));
             // Hips and chest share the turn. The step in is hips, back and arm.
-            w[C.hw] += away * 0.5 * come;
-            w[C.cw] += away * 0.5 * come;
+            // Beyond what a back can do the hips do it alone.
+            const back = clamp(away * 0.5, -0.6, 0.6);
+            w[C.hw] += (away - back) * come;
+            w[C.cw] += back * come;
             w[C.hx] += sin(away) * 0.6 * lean * come;
             w[C.hz] += cos(away) * 0.6 * lean * come;
             w[C.hp] += max(0, lean) * 0.25 * come;

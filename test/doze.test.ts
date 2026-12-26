@@ -131,3 +131,18 @@ it('whoever walks from the very first moment has seen himself lie there once, an
   expect(shown.slice(1)).not.toContain(true);
   g.physics.free();
 });
+
+it('whoever clicks as he wakes strikes as himself, not as a part: the page hears of the waking a moment late', () => {
+  const { g, w, yaw } = waits(40);
+  const doze = new Doze();
+  play(g, doze, 5, yaw);
+  const page = structuredClone(w);
+  page.killerWait = 0.01;
+  doze.step(page, 0, { ...idleInput(yaw), act: true });
+  expect(own(doze, page)).toBe(true);
+  page.killerWait = 0;
+  page.players[0].windup = 0.28;
+  doze.step(page, 0, idleInput(yaw));
+  expect(own(doze, page)).toBe(false);
+  g.physics.free();
+});

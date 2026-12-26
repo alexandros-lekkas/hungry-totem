@@ -8,6 +8,7 @@ import { Lobby, type LobbyEvents } from '../src/net/lobby';
 import { HostSession, type Session } from '../src/net/session';
 import { TICK, idleInput, type Input, type KillerLook, type Player } from '../src/sim/game';
 import { LOOSE, isBlocked, landHeight, makeRng, setMovable } from '../src/sim/island';
+import { POSED, posing } from '../src/sim/gimmick';
 import { propSolids } from '../src/sim/props';
 import { FakeNet } from './fakenet';
 import { sameLuck } from './play';
@@ -23,7 +24,8 @@ const get = globalThis.fetch;
 g.fetch = async (url: string) => { const m = /\/((?:people|hands|things)\/[\w-]+\.bin)/.exec(String(url)); return get(m ? await FILES[`../src/${m[1]}`]() : url); };
 
 const { Person, makeBody, bodiesReady } = await import('../src/render/person');
-export const LOOKS: KillerLook[] = ['fisherman', 'clown', 'hermit'];
+const { BURSTS } = await import('../src/render/junkmoves');
+export const LOOKS: KillerLook[] = ['fisherman', 'clown', 'hermit', 'junkman'];
 export async function bodies() {
   for (const k of [...LOOKS, '0']) makeBody(k);
   // Reading them takes as long as it takes.
@@ -34,6 +36,21 @@ type Drawn = InstanceType<typeof Person>;
 const inner = (p: Drawn) => p as unknown as { weapon: THREE.Mesh; mesh: THREE.SkinnedMesh };
 /** The end that hurts: points on it, from the fist, z along the handle. */
 const heads = new Map<string, THREE.Vector3[]>();
+/** His claw has grown on: the last `TIP` metres of it, seen from the elbow. */
+const [ELBOW, TIP] = [6, 0.2];
+function claw(person: Drawn): THREE.Vector3[] {
+  let out = heads.get('claw');
+  if (out) return out;
+  const { mesh } = inner(person);
+  const [pos, bone, much] = ['position', 'skinIndex', 'skinWeight'].map((n) => mesh.geometry.getAttribute(n));
+  const all: THREE.Vector3[] = [];
+  for (let i = 0; i < pos.count; i++) if ([0, 1, 2, 3].reduce((sum, c) => sum + (bone.getComponent(i, c) === ELBOW ? much.getComponent(i, c) : 0), 0) > 0.5) all.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(mesh.skeleton.boneInverses[ELBOW]));
+  const far = Math.min(...all.map((v) => v.y));
+  const near = all.filter((v) => v.y < far + TIP);
+  out = near.filter((_, i) => i % Math.ceil(near.length / 70) === 0);
+  heads.set('claw', out);
+  return out;
+}
 function head(look: string, weapon: THREE.Mesh) {
   let out = heads.get(look);
   if (out) return out;
@@ -62,8 +79,9 @@ function gap(look: string, killer: Drawn, prey: Drawn): number {
   killer.root.updateMatrixWorld(true); prey.root.updateMatrixWorld(true);
   const s = skin(prey);
   let best = 9;
-  for (const v of head(look, weapon)) {
-    M.copy(v).applyMatrix4(weapon.matrixWorld);
+  const held = weapon ?? inner(killer).mesh.skeleton.bones[ELBOW];
+  for (const v of weapon ? head(look, weapon) : claw(killer)) {
+    M.copy(v).applyMatrix4(held.matrixWorld);
     for (let i = 0; i < s.length; i += 3) best = Math.min(best, (s[i] - M.x) ** 2 + (s[i + 1] - M.y) ** 2 + (s[i + 2] - M.z) ** 2);
   }
   return Math.sqrt(best);
@@ -108,6 +126,8 @@ export interface Chase {
   fixed?: boolean;
   /** And stands. */
   still?: boolean;
+  /** The Junkman lies there as a part, and strikes so long after the start. */
+  leaps?: number;
 }
 export interface Seen { near: number; at: number; shown: number }
 export interface Blow { hit: boolean; swung: boolean; killer: Seen; prey: Seen; clicked: number; dist: number; ahead: number; far: number }
@@ -163,7 +183,7 @@ export class Room {
     const { lane } = c;
     const at = (m: number, side = 0) => { const x = lane.x + Math.sin(lane.yaw) * m + Math.cos(lane.yaw) * side, z = lane.z + Math.cos(lane.yaw) * m - Math.sin(lane.yaw) * side; return { x, z, y: landHeight(x, z) + 0.05 }; };
     Object.assign(w, { phase: 'play', killerWait: 0, killerLook: c.look, bloodMoon: false });
-    const put = (p: Player, v: object, yaw: number) => Object.assign(p, { ...v, vx: 0, vy: 0, vz: 0, yaw, aim: yaw, status: 'up', hp: 3, stun: 0, limp: 0, safe: 0, cooldown: 0, windup: 0, stamina: 100, tired: false, rest: 0, carry: -1, grip: -1, heldBy: -1, hiding: -1, snared: 0, speed: 0, under: 0, guise: -1, food: 0, load: 1 });
+    const put = (p: Player, v: object, yaw: number) => Object.assign(p, { ...v, vx: 0, vy: 0, vz: 0, yaw, aim: yaw, status: 'up', hp: 3, stun: 0, limp: 0, safe: 0, cooldown: 0, windup: 0, stamina: 100, tired: false, rest: 0, carry: -1, grip: -1, heldBy: -1, hiding: -1, snared: 0, speed: 0, here: true, under: 0, guise: -1, food: 0, load: 1 });
     const back = c.prey === 'comes' ? Math.PI : c.prey === 'crosses' ? Math.PI / 2 : 0;
     const begin = c.prey === 'crosses' ? at(c.from + 6.5, -4) : c.prey === 'comes' ? at(c.from + 6) : at(c.from, c.side ?? 0);
     w.players.forEach((p) => { if (p !== k && p !== q) put(p, { x: lane.x + 60, z: lane.z + 60, y: 30 }, 0); });
@@ -176,7 +196,10 @@ export class Room {
     const trail: { x: number; z: number }[] = [];
     const seen = draw.map(() => ({ near: 9, at: 0, shown: 0 }));
     let clicked = -1, dist0 = 0, swings = k.swings, swung = false, far = 0, ahead = 0, t = 0, aim = lane.yaw;
-    const CLICK = c.prey === 'comes' ? 0.35 : 0.9;
+    if (c.leaps !== undefined) { k.guise = POSED; this.run(0.4); }
+    const out = draw.map(() => ({ lay: false, t: 9 }));
+    const CLICK = c.leaps ?? (c.prey === 'comes' ? 0.35 : 0.9);
+    const lies = () => c.leaps !== undefined && clicked < 0;
     let hit = false, after = 0;
     // Nobody falls, so the whole swing can be seen: whether it counted is only noted.
     const game = this.host.game as unknown as { hurt?: (p: Player, by: Player) => void };
@@ -191,10 +214,14 @@ export class Room {
           // A person follows with the mouse a tenth of a second late.
           const o = trail[Math.max(0, trail.length - 7)];
           const d = Math.hypot(o.x - me.x, o.z - me.z);
-          if (d > 0.9 && !c.fixed) aim = Math.atan2(o.x - me.x, o.z - me.z);
+          const to = Math.atan2(o.x - me.x, o.z - me.z);
+          // After a leap people pass close by him: no hand turns a mouse faster than this, and nobody runs on into whom he already touches.
+          const most = c.leaps === undefined ? 9 : 20 * TICK;
+          if (d > 0.9 && !c.fixed) aim += Math.max(-most, Math.min(most, Math.atan2(Math.sin(to - aim), Math.cos(to - aim))));
+          const there = c.leaps !== undefined && d < 0.9;
           const act = clicked < 0 && t >= CLICK;
           if (act) { clicked = t; dist0 = Math.hypot(him.x - me.x, him.z - me.z); }
-          return { mx: c.still ? 0 : Math.sin(aim), mz: c.still ? 0 : Math.cos(aim), yaw: aim, sprint: c.killerRuns, first: c.first ?? false, act };
+          return { mx: c.still || there || lies() ? 0 : Math.sin(aim), mz: c.still || there || lies() ? 0 : Math.cos(aim), yaw: aim, sprint: c.killerRuns, first: c.first ?? false, act };
         }
         if (c.prey === 'stands') return { yaw: lane.yaw, first: false };
         let way = lane.yaw + back;
@@ -206,6 +233,11 @@ export class Room {
       draw.forEach((d, i) => {
         const [a, b] = [d.s.world.players[this.k], d.s.world.players[this.q]];
         const mood = { world: d.s.world } as never;
+        // As guise.ts draws him bursting out.
+        const o = out[i];
+        if (o.lay && !posing(a)) { o.t = 0; d.k.motion.sprung = 0; }
+        o.lay = posing(a);
+        d.k.fold = (o.t += dt) < BURSTS ? { u: o.t / BURSTS, out: true, at: new THREE.Vector3(a.x, a.y + 0.12, a.z) } : undefined;
         d.k.update(a, dt, t, mood); d.q.update(b, dt, t, mood);
         const s = d.k as unknown as { motion: { swingTime(p: Player): number } };
         const when = s.motion.swingTime(a);
