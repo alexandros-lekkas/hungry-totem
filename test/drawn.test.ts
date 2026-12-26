@@ -61,3 +61,24 @@ it('beside a hut the killer is not behind its roof', asPlayed(() => {
     }
   }
 }));
+
+it('the Old Hotel fire escape is clear over the steps and through the upstairs door', asPlayed(() => {
+  let map = 7;
+  while (buildIsland(map, sizeFor(3)), !SPOTS.some((s) => s.kind === 'Old Hotel')) if (++map > 45) throw new Error('no Old Hotel');
+  const hotel = SPOTS.find((s) => s.kind === 'Old Hotel')!;
+  const door = hotel.gaps.find((g) => g.side && g.y0 > 3 && g.y1 - g.y0 > 2.3)!;
+  const making = makeBuildings();
+  let made = making.next();
+  while (!made.done) made = making.next();
+  const [houses] = made.value;
+  const out = new THREE.Vector3(-Math.cos(hotel.turn), 0, Math.sin(hotel.turn));
+  const across = new THREE.Vector3(Math.sin(hotel.turn), 0, Math.cos(hotel.turn));
+  const at = (x: number, y: number, z: number) => new THREE.Vector3(hotel.x, hotel.y + y, hotel.z).addScaledVector(out, -x).addScaledVector(across, z);
+  for (const height of [0.42, 1.4, 2.1]) {
+    const through = new THREE.Raycaster(at(door.x + 0.6, door.y0 + height, door.z), out, 0, 1.6);
+    expect(through.intersectObject(houses).length, `door at ${height} m`).toBe(0);
+  }
+  // The striped awning on the ground floor used to cross the rail at head height.
+  const above = new THREE.Raycaster(at(door.x - 0.9, 3.2, -3.5), new THREE.Vector3(0, -1, 0), 0, 1);
+  expect(above.intersectObject(houses)).toHaveLength(0);
+}));

@@ -794,7 +794,7 @@ function hut(c: Clay, spot: Spot, slab: Block, top: Roof | undefined): void {
       for (const x of [-0.8, 0.7]) c.rope([x, 0.1, -0.85], [x, 0.1, 0.85], -0.42, 0.035);
     });
   }
-  if (village) c.part(2, () => seaside(c, w, d, porch ? porch.x : 0));
+  if (village) c.part(2, () => seaside(c, w, d, porch ? porch.x : 0, upper));
   if (upper) loftRoom(c);
   // Weeds and moss round the foot.
   for (let i = 0; i < 4; i++) {
@@ -834,11 +834,13 @@ function stoneHall(c: Clay, spot: Spot, slab: Block): void {
 }
 
 /** Nets, floats and oars on the walls of a fishing hut. */
-function seaside(c: Clay, w: number, d: number, door: number): void {
-  c.at([w + 0.2, 0, 0], Math.PI / 2, () => {
-    c.net((u, v) => [(u - 0.5) * d * 1.5, 2.95 - v * (1.9 - 0.7 * Math.abs(u - 0.4)) - 0.3 * Math.sin(u * Math.PI) * (1 - v), 0.06 + 0.16 * Math.sin(v * Math.PI) + 0.02 * Math.sin(u * 20)], 11, 8, 0.03);
+function seaside(c: Clay, w: number, d: number, door: number, upper: boolean): void {
+  // The two-storey house has a window on this wall. Hang the net on the front half, clear of the shutters.
+  const span = upper ? d / 2 : d;
+  c.at([w + 0.2, 0, upper ? d / 2 : 0], Math.PI / 2, () => {
+    c.net((u, v) => [(u - 0.5) * span * 1.5, 2.95 - v * (1.9 - 0.7 * Math.abs(u - 0.4)) - 0.3 * Math.sin(u * Math.PI) * (1 - v), 0.06 + 0.16 * Math.sin(v * Math.PI) + 0.02 * Math.sin(u * 20)], 11, 8, 0.03);
     for (let i = 0; i < 4; i++) {
-      const x = (i / 3 - 0.5) * d * 1.3;
+      const x = (i / 3 - 0.5) * span * 1.3;
       const y = 2.75 - c.rand(0, 1.1);
       c.beam([x, 3, 0.1], [x, y + 0.15, 0.2], 0.03, 0.03, { color: '#8d7850', pattern: CANVAS });
       c.lathe([x, y - 0.24, 0.24], [[0, 0], [0.12, 0.04], [0.16, 0.16], [0.13, 0.3], [0, 0.38]], 9, { color: i % 2 ? '#8d3a31' : '#b5a684', pattern: SMOOTH });
@@ -1007,9 +1009,10 @@ function* hotel(c: Clay, spot: Spot, slab: Block): Generator<void, void> {
   }
   yield;
   for (const g of spot.gaps) facing(c, g, slab, (outside, room) => {
-    const door = g.y0 < 0.1;
     if (!outside) return frame(c, g, OAK, { deep: 0.42, thick: 0.22 });
-    frame(c, g, trim, { deep: 0.5, thick: 0.24 });
+    // The fire escape opens onto the landing, without a window sill, blind or balcony rail.
+    const door = tallGap(g);
+    frame(c, g, trim, { deep: 0.5, thick: 0.24, sill: !door });
     if (door) return;
     if (g.y0 > 3) {
       shutters(c, g, '#4d6660', Math.max(room, 0.95));
@@ -1023,7 +1026,8 @@ function* hotel(c: Clay, spot: Spot, slab: Block): Generator<void, void> {
         if (c.chance(0.5)) c.moss([-r, g.y0 - 0.03, 0.68], [r, g.y0 - 0.03, 0.68], 0.11, 0.6);
       }
     } else {
-      awning(c, g.width + 0.7, g.y1 + 0.62, '#7b3a32', '#a6987a', c.chance(0.3));
+      // The iron stairs run right past the windows on the left wall.
+      if (!g.side || g.x > 0) awning(c, g.width + 0.7, g.y1 + 0.62, '#7b3a32', '#a6987a', c.chance(0.3));
       if (c.chance(0.6)) blind(c, g);
       else if (c.chance(0.5)) nailed(c, g);
     }
