@@ -763,6 +763,7 @@ function picture(now: number): void {
     since.signs += dt;
     since.ears += dt;
     if (!turns || turn) {
+      hud.calls = view.calls;
       hud.update(seen.signs, me, time, since.signs, controls.held('Tab') || controls.held('KeyM'), view.ready && !opening.on, seen.ears);
       if (hud.spoken) utter(hud.spoken);
       hud.spoken = undefined;

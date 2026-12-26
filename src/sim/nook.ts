@@ -4,10 +4,10 @@
  * so that it never tells where somebody is.
  */
 import { ON_GROUND, isPart, type Player, type World } from './game';
-import { posing } from './gimmick';
+import { posing, watched } from './gimmick';
 import { BOAT, CAMP, PLACES, ROADS, TRAILS, clearLine, dist, landHeight, type Vec2 } from './island';
 import { open } from './path';
-import { absent } from './prowl';
+import { absent, unarmed } from './prowl';
 
 /** So far off it may be, so far from every real part, and so far from their way. */
 const [NEAR, FAR, APART, ASIDE] = [12, 42, 15, 14];
@@ -70,5 +70,36 @@ export class Nook {
       if (much > most) [best, most] = [p, much];
     }
     return best;
+  }
+}
+
+/** He saw nobody for so long: then his button calls for so long, and not again before so long after it began. */
+export const [ALONE, CALLS, AGAIN] = [8, 2.5, 20];
+/** Somebody is there to be seen by him: before him, in plain view, close by or with a light. Whoever hides is not. */
+const sees = (w: World, k: Player): boolean => w.players.some((q) => q !== k && (q.status === 'up' || q.status === 'down') && q.hiding < 0 && !absent(w, q) && dist(q, k) < (q.lantern ? 45 : 20)
+  && Math.sin(k.aim) * (q.x - k.x) + Math.cos(k.aim) * (q.z - k.z) > 0.5 * dist(q, k) && clearLine(k, q));
+
+/**
+ * When his own button calls him to lie down: there is a place for it, the key would work, nobody would see him fold up, and he has seen nobody for a
+ * while. His screen alone. Whoever hides changes nothing here, neither by a call nor by one that does not come.
+ */
+export class Call {
+  private map = NaN;
+  private last = 0;
+  private seen = 0;
+  private from = -AGAIN;
+  private on = false;
+
+  /** Each picture. `at`: where the place is, if there is one (`Nook`). */
+  update(w: World, k: Player, at: Vec2 | undefined): boolean {
+    const t = w.time;
+    if (w.map !== this.map || t < this.last - 5) Object.assign(this, { map: w.map, seen: t, from: -AGAIN, on: false });
+    this.last = t;
+    if (sees(w, k)) this.seen = t;
+    if (!at || t - this.seen < ALONE || unarmed(w, k) || k.grip >= 0 || k.hiding >= 0 || k.limp > 0 || k.stun > 0 || k.cooldown > 0 || watched(w, k)) return (this.on = false);
+    if (this.on) return (this.on = t - this.from < CALLS);
+    if (t - this.from < AGAIN) return false;
+    this.from = t;
+    return (this.on = true);
   }
 }

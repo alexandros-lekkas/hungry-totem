@@ -121,3 +121,13 @@ it('is for him alone: not for the others, another killer, a lesson or a duel', (
   expect(lies({ ...w, lesson: {} as World['lesson'] })).toBe(false);
   g.physics.free();
 });
+
+it('whoever walks from the very first moment has seen himself lie there once, and so sees himself get up', () => {
+  const { g, w, yaw } = waits(40);
+  const doze = new Doze();
+  const shown: boolean[] = [];
+  play(g, doze, 0.2, yaw, () => ({ mx: 1 }), {}, () => { shown.push(own(doze, w)); });
+  expect(shown[0]).toBe(true);
+  expect(shown.slice(1)).not.toContain(true);
+  g.physics.free();
+});

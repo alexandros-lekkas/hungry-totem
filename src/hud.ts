@@ -216,6 +216,8 @@ export class Hud {
   private fresh?: Who;
   private telling = false;
   private callUntil = 0;
+  /** His button calls him to lie down (sim/nook.ts). */
+  calls = false;
   /** Since when he stands hidden among the plants, on the match's clock. */
   private lurkFrom = -1;
   private turned = -9;
@@ -718,7 +720,7 @@ export class Hud {
     // His hands are full.
     box.classList.toggle('cant', !worn && (p.carry >= 0 || p.grip >= 0));
     if (ready && this.fresh && !this.callUntil) this.callUntil = time + 2.5;
-    $('hud').classList.toggle('calling', time < this.callUntil);
+    $('hud').classList.toggle('calling', this.calls || time < this.callUntil);
 
     // Whoever watched him go in still knows for a while. It says so every time, seen or not: that somebody is near is not for a sign to tell.
     if (p.guise !== UNSEEN) this.lurkFrom = -1;

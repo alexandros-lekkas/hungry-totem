@@ -236,6 +236,8 @@ export class View {
   private cutter: Cutter;
   private clues = new Clues();
   private nook = new NookGlint();
+  /** The Junkman's button calls him (sim/nook.ts). */
+  get calls(): boolean { return this.nook.calls; }
   /** Somebody's first match here: marks on the ground lead to the parts. */
   trails = false;
   /** What the killer hears. It goes onto the finished picture, or the mist would swallow it everywhere but on leaves. */
