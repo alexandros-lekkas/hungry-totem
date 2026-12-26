@@ -908,7 +908,8 @@ export class Hud {
       const next = gun && !gun.loaded && p.powder > 0 && need('load') ? 'load' : gun?.loaded && !this.touch && need('aim') ? 'aim' : heavy && (p.load ?? 1) < 1 && need('heavy') ? 'heavy' : things && need('throw') ? 'throw'
         : (p.role === 'killer' ? (['run', 'map'] as const) : (['run', 'map', 'lamp'] as const)).find(need);
       // One thing at a time: a hint waits for the prompt and the totem, and for a while after the last hint.
-      const sign = !!$('prompt').firstElementChild || signs();
+      // And as long as somebody reads the photos or the drums: it would lie right over them.
+      const sign = !!$('prompt').firstElementChild || signs() || atWorks(p);
       const busy = sign || (time < this.tipUntil && next !== this.hinted) || !!this.cache.get('state');
       // Not a moment later: whoever stands before it wants over it now. It stays while they try.
       const which = need('jump') && !sign && (this.stuck > 0.6 || (this.hinted === 'jump' && this.pushes)) ? 'jump'
