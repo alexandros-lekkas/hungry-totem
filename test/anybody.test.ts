@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 vi.mock('../src/emotes.css', () => ({}));
 type Hear = (e: any) => void;
 class Bit {
+  dataset: Record<string, string> = {};
   hidden = false; offsetWidth = 90; children: Bit[] = []; onclick?: () => void; heard: Record<string, Hear> = {};
   style = { setProperty() {}, translate: '' }; names = new Set<string>(); classList = { toggle() {}, add: (n: string) => void this.names.add(n), remove: (n: string) => void this.names.delete(n) };
   append(...all: Bit[]) { this.children.push(...all); } prepend(...all: Bit[]) { this.children.unshift(...all); }

@@ -16,6 +16,8 @@ class Picture {
   set src(path: string) { asked.push(path); void Promise.resolve().then(() => (line ? this.onload() : this.onerror())); }
 }
 class Bit {
+  dataset: Record<string, string> = {};
+  innerHTML = '';
   hidden = false;
   offsetWidth = 90;
   vars: Record<string, string> = {};
@@ -53,10 +55,12 @@ beforeEach(() => {
   buttons = made.slice(-3);
 });
 
-it.each([0, 1, 2, 3, 4, 5, 6, 7])('look %i sees itself on the wheel and on every button to it', async (look) => {
+it.each([0, 1, 2, 3, 4, 5, 6, 7])('look %i appears on the wheel, room and results buttons, with a hand on the phone', async (look) => {
   now.look = look;
   await settle();
-  for (const it of [box, ...buttons]) expect([it.vars['--sheet'], it.vars['--of']]).toEqual([`url(/art/emotes-${look}.webp)`, '8']);
+  const [phone, room, results] = buttons;
+  expect(phone.innerHTML).toContain('<svg');
+  for (const it of [box, room, results]) expect([it.vars['--sheet'], it.vars['--of']]).toEqual([`url(/art/emotes-${look}.webp)`, '8']);
 });
 it('another look in the room changes the wheel at once, and fetches only that one', async () => {
   await settle();
