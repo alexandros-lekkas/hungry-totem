@@ -41,6 +41,40 @@ for (const leap of [false, true]) it.each([['the host', 1], ['a guest 60 ms away
   }
   expect(said).toEqual([]);
   expect(hits).toBeGreaterThan(8);
-  // By his leap more people see it land beside them than by his blow: they run past him, and on their own screen they are already further on. Three to five of 24.
-  expect(unfair / hits).toBeLessThan(leap ? 0.3 : 0.1);
+  expect(unfair / hits).toBeLessThanOrEqual(0.1);
+});
+
+it.each([[60], [100]])('a killer %s ms away sees each blow of his come down once', (delay) => {
+  const room = new Room({ killer: 'guest', delay, map: 2816895765 });
+  const lane = lanes((r) => Math.abs(r) < 0.05)[0];
+  const back: string[] = [];
+  let last = -1, seed = 0;
+  const session = room.of(1), frame = session.frame.bind(session);
+  session.frame = (alpha: number) => {
+    frame(alpha);
+    const { swings } = session.world.players[room.k];
+    if (swings < last) back.push(`${seed}: ${last} to ${swings}`);
+    last = swings;
+  };
+  for (seed = 9831; seed < 9843; seed++) for (const leap of [false, true]) {
+    last = -1;
+    room.blow({ look: 'junkman', lane, from: 2, killerRuns: true, prey: 'runs', ...chance(seed, leap) });
+  }
+  expect(back).toEqual([]);
+});
+
+it('others see him lift his arm and bring it down without a break', () => {
+  const room = new Room({ killer: 'host', delay: 60, map: 2816895765 });
+  const lane = lanes((r) => Math.abs(r) < 0.05)[0];
+  const gone: string[] = [];
+  let seed = 0, wound = 0, swings = 0;
+  const session = room.of(1), frame = session.frame.bind(session);
+  session.frame = (alpha: number) => {
+    frame(alpha);
+    const k = session.world.players[room.k];
+    if (wound > 0 && k.windup <= 0 && k.swings === swings) gone.push(`${seed}: ${wound.toFixed(3)} s before it lands`);
+    [wound, swings] = [k.windup, k.swings];
+  };
+  for (seed = 9831; seed < 9843; seed++) room.blow({ look: 'junkman', lane, from: 2, killerRuns: true, prey: 'runs', ...chance(seed, true) });
+  expect(gone).toEqual([]);
 });

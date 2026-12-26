@@ -415,6 +415,9 @@ export const RISE = 1.1;
 /** The lens, for `mood.look`: that takes the feet of whoever is looked at, so it is given a face's height lower, or everybody would look over it. `down`: how far the ground is moved. */
 export const lensFor = (down: number, killer: boolean): number => -down - (killer ? 1.1 : 1.3);
 
+/** The Junkman, from where he looks to where his claw comes down. */
+const round = (a: number): number => Math.sign(a) * (abs(a) < 1.35 ? abs(a) : max(0.8, 2.7 - abs(a)));
+
 export class Motion {
   /** The finished pose. */
   readonly pose: Row = new Float32Array(CHANNELS);
@@ -2694,10 +2697,16 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
   }
 
   /** The blow is drawn to whoever it will land on. On the way down it no longer looks for another. */
+  private landing = false;
+  /** Nobody was there any more when it came down. */
+  private slipped = false;
   private takeAim(p: Player, world: Mood['world'], dt: number): void {
     const { to, size } = this;
     const claw = this.key === 'junkman';
     if (!claw || p.windup > 0 || this.strike > 0.05 || (this.mark && (this.mark.limp || hypot(this.mark.x - p.x, this.mark.z - p.z) < 0.5))) this.mark = undefined;
+    // It lands now: on whoever has come before him at the last moment, and no more on whoever has just slipped behind him.
+    if (claw && world && p.windup <= 0 && (this.landing || (!this.mark && this.strike < 0.02))) this.slipped = !(this.mark = struckBy(world, p, undefined, reachOf(world) + 0.5));
+    this.landing = p.windup > 0;
     if ((p.windup > 0 || this.mark) && !this.casting) {
       const q = this.mark ?? (world ? struckBy(world, p, undefined, reachOf(world) + 0.5) : undefined);
       if (claw && p.windup > 0) this.mark = q;
@@ -2709,15 +2718,19 @@ const tends = p.hold > 0 && mood.world?.out && flyFor(mood.world, p);
         const d = hypot(x, z);
         // He throws his whole body round after them.
         const far = claw ? 2.2 : 1.2;
-        turned = clamp(angleBetween(p.yaw, Math.atan2(x, z)), -far, far);
+        const way = Math.atan2(x, z);
+        // Not quite round to those almost behind him: a step more and he does not hit them.
+        turned = clamp(claw ? angleBetween(p.yaw, p.aim) + round(angleBetween(p.aim, way)) : angleBetween(p.yaw, way), -far, far);
         // Too far off: he only looks their way, or he would touch them and not hit.
-        if (world && hypot(q.x - p.x, q.z - p.z) < reachOf(world)) lean = this.key === 'fisherman' ? clamp(d - 1.75, 0, 0.85) : claw ? clamp(d - 1.75, 0, 1.2) : clamp(d - 2.4, 0, 0.5) - clamp(1.35 - d, 0, 0.4);
+        if (world && hypot(q.x - p.x, q.z - p.z) < reachOf(world) + (!claw ? 0 : p.windup <= 0 && to.lean > 0.3 ? 0.4 : 0.1)) lean = this.key === 'fisherman' ? clamp(d - 1.75, 0, 0.85) : claw ? clamp(d - 1.75, 0, 1.2) * (1 - 0.3 * clamp((d - 2.85) / 0.15, 0, 1)) : clamp(d - 2.4, 0, 0.5) - clamp(1.35 - d, 0, 0.4);
       }
       if (!to.on) [to.turn, to.lean] = [turned, lean / size];
       const k = 1 - exp((claw ? -45 : -20) * dt);
       to.turn += (turned - to.turn) * k;
       to.lean += (lean / size - to.lean) * k;
     }
+    // They got away from it: the claw does not follow.
+    else if (this.slipped && this.strike < 0.2 && !this.casting) to.turn *= exp(-45 * dt);
     to.on = p.windup > 0;
   }
 

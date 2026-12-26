@@ -64,6 +64,8 @@ export function between(out: Player, a: Player, b: Player, t: number): void {
   if (a.pose === b.pose && b.poseTime >= a.poseTime) out.poseTime = mix(a.poseTime, b.poseTime, t);
   if (a.stun > b.stun && b.stun > 0) out.stun = mix(a.stun, b.stun, t);
   if (a.windup > 0 && b.windup > 0) out.windup = mix(a.windup, b.windup, t);
+  // Its last moment is sent as nothing left, before the blow is: the arm would drop and begin anew.
+  else if (a.windup > 0 && a.windup < 0.07 && b.swings === a.swings && b.stun <= 0 && b.limp <= 0) out.windup = Math.max(0.001, mix(a.windup, 0, t));
   if (a.limp > 0 && b.limp > 0) out.q = turned(a.q, b.q, t);
 }
 
@@ -73,11 +75,19 @@ export function between(out: Player, a: Player, b: Player, t: number): void {
  */
 class Closer {
   private by = 0;
+  /** Where they were lately, and how long ago each was. */
+  private trail: (Place & { ago: number })[] = [];
+  /** Seconds since the Junkman leapt up out of a part, and since that blow came down. */
+  private leapt = 9;
+  private struck = 9;
+  private blows = 0;
   /** `late`: seconds. */
   draw(world: World, me: number, late: number, dt: number): void {
     const p = world.players[me];
     const k = world.players.find((q) => q.role === 'killer');
+    if (p && k && k !== p) this.leap(p, k, late, dt);
     if (!p || !k || k === p || p.status !== 'up' || p.hiding >= 0 || k.status !== 'up' || k.limp > 0 || k.under > 0 || !k.grounded || masked(k)) return void (this.by = 0);
+    if (this.struck < 0.6 && this.leapt < 2) return void (this.by = 0);
     const [x, z] = [p.x - k.x, p.z - k.z];
     const d = Math.hypot(x, z);
     const on = ((k.vx * x + k.vz * z) / (d || 1)) * Math.min(late, 0.4) * Math.min(1, Math.max(0, (11 - d) / 4));
@@ -90,7 +100,32 @@ class Closer {
     // On open ground he goes up and down with it.
     if (Math.abs(k.y - y) < 0.3) k.y += landHeight(k.x, k.z) - y;
   }
+
+  /**
+   * He leaps from where he lay, so he has not run at all, and they are the ones who are further on. By the time the blow lands he is drawn as he was to
+   * them when it counted: moved on by as much as they have moved since.
+   */
+  private leap(p: Player, k: Player, late: number, dt: number): void {
+    for (const o of this.trail) o.ago += dt;
+    this.trail.push({ x: p.x, y: p.y, z: p.z, ago: 0 });
+    while (this.trail.length > 1 && this.trail[1].ago > 0.6) this.trail.shift();
+    if (posing(k)) [this.leapt, this.struck, this.blows] = [0, 0, k.swings];
+    else {
+      this.leapt += dt;
+      if (k.swings !== this.blows) this.struck += dt;
+    }
+    if (posing(k) || this.leapt > 2 || this.struck > 0.6 || k.limp > 0 || k.stun > 0 || (k.windup <= 0 && this.struck <= 0 && this.leapt > 0.35)) return;
+    const then = this.trail.find((o) => o.ago <= Math.min(late, 0.4)) ?? p;
+    const much = smooth(this.leapt / 0.4) * (1 - smooth((this.struck - 0.16) / 0.44));
+    const to = { x: k.x + (p.x - then.x) * much, y: k.y, z: k.z + (p.z - then.z) * much };
+    if (far(then, p) || !canTouch(k, to)) return;
+    const y = landHeight(k.x, k.z);
+    [k.x, k.z] = [to.x, to.z];
+    if (Math.abs(k.y - y) < 0.3) k.y += landHeight(k.x, k.z) - y;
+  }
 }
+
+const smooth = (t: number): number => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
 
 function turned(a: Player['q'], b: Player['q'], t: number): Player['q'] {
   const sign = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1;
@@ -910,7 +945,9 @@ export class GuestSession implements Session {
     const heard = (this.pending[0]?.[0] ?? this.count.seq + 1) > blow.seq + 1;
     // What the host last said is as old as the keys he has not answered.
     const refused = blow.wait ? posing(self) || (self.windup <= 0 && left + this.pending.length * TICK < STRIKE - 0.05) : self.windup <= 0;
-    if (self.swings !== blow.swings ? left <= 0 : (heard && refused) || left < -1.5) this.blow = undefined;
+    // His last moment before it comes down reads the same as no blow at all: taken for a no, it would be drawn a second time.
+    const lands = Math.abs(left + this.pending.length * TICK + 0.03) < 0.07;
+    if (self.swings !== blow.swings ? left <= 0 : (heard && refused && !lands) || left < -1.5) this.blow = undefined;
     else if (self.status === 'up' && self.limp <= 0) Object.assign(out, { ...(posing(out) ? { guise: HIMSELF } : {}), windup: left > STRIKE ? 0 : Math.max(0, left), swings: blow.swings + (left > 0 ? 0 : 1) });
   }
 
