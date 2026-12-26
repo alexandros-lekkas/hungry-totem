@@ -1,7 +1,7 @@
 /** Dresses the solid blocks of every building: boards, frames, shutters, roofs, signs, moss. Walls stay where the blocks are. */
 import * as THREE from 'three';
 import { plain, roofLook } from './nooks';
-import { LAMPS, ROOFS, SPOTS, type Block, type Roof, type Spot } from '../sim/island';
+import { DECOR, LAMPS, ROOFS, SPOTS, type Block, type Roof, type Spot } from '../sim/island';
 import { Clay, clayed, shadowy, thinner, type Chunk, type P3 } from './clay';
 import { Houses } from './houses';
 import { bridge } from './bridges';
@@ -269,10 +269,12 @@ function footing(c: Clay, b: Block, floor: string, stone = ROCK, edge = '#5f4733
 }
 
 /** A platform of boards laid across it, on short logs. */
-function deck(c: Clay, b: Block, color = '#7a5b3f'): void {
+function deck(c: Clay, b: Block, color = '#7a5b3f', walkway = false): void {
   c.at([b.x, b.y, b.z], b.turn, () => {
     const n = Math.max(3, Math.round((b.hx * 2) / 0.4));
-    for (const z of [-0.6, 0.6]) c.box([0, -b.hy - 0.05, z * b.hz], [b.hx * 2 - 0.2, 0.14, 0.16], { color: DARK });
+    c.part(walkway ? 2 : 0, () => {
+      for (const z of [-0.6, 0.6]) c.box([0, -b.hy - 0.05, z * b.hz], [b.hx * 2 - 0.2, 0.14, 0.16], { color: DARK });
+    });
     for (let i = 0; i < n; i++) c.box([((i + 0.5) / n - 0.5) * b.hx * 2, c.rand(-0.012, 0.012), c.rand(-0.06, 0.06)], [(b.hx * 2) / n - 0.025, b.hy * 2, b.hz * 2 + c.rand(-0.12, 0.12)], { color, grain: 2, rough: 0.012, turn: [0, c.rand(-0.025, 0.025), 0] });
   });
 }
@@ -347,6 +349,117 @@ function loftFloor(c: Clay, b: Block, balcony: boolean): void {
   }
 }
 
+/** The transmitter’s distress call, in Morse over the door. */
+function distress(c: Clay, w: number, d: number, door: number): void {
+  const red = { color: '#ff5333', pattern: GLOW };
+  const amber = { color: '#ffbc65', pattern: GLOW };
+  c.at([door, 3.06, d + 0.3], 0, () => {
+    for (let i = -4; i <= 4; i++) {
+      const dash = Math.abs(i) < 2;
+      const x = dash ? i * 0.32 : Math.sign(i) * (0.61 + (Math.abs(i) - 2) * 0.18);
+      c.box([x, 0, 0.016], [dash ? 0.24 : 0.095, 0.09, 0.045], red);
+    }
+  });
+  // A pair of reels and tape trailing out of the open deck.
+  const side = Math.sign(door);
+  c.at([side * (w - 1.33), 1.94, -d + 0.215], 0, () => {
+    c.box([0, 0, 0], [1.9, 1.16, 0.12], { color: '#273538', pattern: IRON, bevel: 0.06 });
+    for (const x of [-0.46, 0.46]) c.at([x, 0.1, 0.065], [Math.PI / 2, 0, 0], () => {
+      c.lathe([0, 0, 0], [[0.38, 0], [0.38, 0.055], [0, 0.055]], 14, { color: '#c4b799', pattern: IRON });
+      for (let i = 0; i < 3; i++) {
+        const a = i * 2.094 + x;
+        c.lathe([0.21 * Math.sin(a), 0.058, 0.21 * Math.cos(a)], [[0.102, 0], [0, 0]], 8, { color: '#272124', pattern: SMOOTH });
+      }
+      c.lathe([0, 0.06, 0], [[0.057, 0], [0, 0]], 8, red);
+    });
+    c.box([0, -0.41, 0.07], [0.65, 0.085, 0.03], amber);
+    c.tube([[-0.82, 0.04, 0.105], [-0.68, -0.61, 0.14], [-0.33, -0.93, 0.1], [0.16, -0.28, 0.11]], 0.026, { color: '#22181c', steps: 10, sides: 4 });
+  });
+}
+
+/** The fisher hung the bones of the catch over the landing. The last flood reached the rafters. */
+function fishHouse(c: Clay): void {
+  const bone = { color: '#e5c998', pattern: PLASTER };
+  const green = { color: '#78dca7', pattern: GLOW };
+  // A line of green fishing floats follows both eaves, visible even from the back walk.
+  for (const side of [-1, 1]) {
+    c.sheet((u, v) => [(u - 0.5) * 8.5, 3.39 - 0.26 * Math.sin(u * Math.PI) + v * 0.045, side * 4.12], 8, 1, { color: OAK });
+    for (let i = 1; i < 8; i++) {
+      const t = i / 8;
+      c.lathe([(t - 0.5) * 8.5, 3.39 - 0.26 * Math.sin(t * Math.PI), side * 4.12], [[0, -0.29], [0.14, -0.12], [0, 0]], 5, i === 3 ? bone : green);
+    }
+  }
+  c.at([4.32, 3.94, 0], Math.PI / 2, () => {
+    c.box([0, 0, 0], [4.6, 0.21, 0.17], { color: '#79502f' });
+    for (const k of [-1, 1]) c.beam([k * 1.75, -0.04, 0], [k * 2.5, -0.41, 0], 0.14, 0.14, { color: OAK });
+    c.part(1, () => {
+      c.box([0, 0, 0.11], [3.36, 0.1, 0.06], green);
+      for (const s of [-1, 1]) {
+        c.beam([-1.38, 0, 0.14], [-2.05, 0.48 * s, 0.14], 0.2, 0.1, bone);
+        for (let i = 0; i < 4; i++) c.beam([0.8 - i * 0.48, 0, 0.13], [0.62 - i * 0.48, s * (0.62 - i * 0.09), 0.13], 0.13, 0.1, bone);
+      }
+      c.at([1.54, 0, 0.15], [0, 0, -Math.PI / 2], () => c.box([0, 0, 0], [1.28, 1.1, 0.2], { ...bone, wedge: 0.25, bevel: 0.09 }));
+      c.blob([1.44, 0.17, 0.26], [0.21, 0.21, 0.05], { color: DARK, lump: 0, fine: 6 });
+      c.blob([1.44, 0.17, 0.31], [0.115, 0.115, 0.03], { ...green, lump: 0, fine: 6 });
+    });
+  });
+  c.part(2, () => c.at([-3.235, 0, -1], Math.PI / 2, () => {
+    for (const y of [0.94, 1.2, 1.43, 2.48]) {
+      c.box([0, y, 0], [3.52, 0.058, 0.035], { color: y > 2 ? '#eee1bd' : '#413e2c' });
+      for (let i = 0; i < 4; i++) c.box([1.4 - i * 0.18, y + 0.065, 0.025], [0.04, 0.16, 0.028], bone);
+    }
+    // A life ring still on its hook, high above the cupboard.
+    c.at([-0.43, 1.99, 0.072], 0, () => {
+      for (let i = 0; i < 8; i++) c.sheet((u, v) => {
+        const a = (i + u) * Math.PI / 4, b = v * Math.PI * 2;
+        const r = 0.63 + 0.145 * Math.cos(b);
+        return [r * Math.sin(a), r * Math.cos(a), 0.13 * Math.sin(b)];
+      }, 3, 6, { color: i % 2 ? '#be4323' : '#ffecc1', pattern: CANVAS });
+      c.rope([-0.25, 0.7, 0.08], [0, 0.92, 0], 0, 0.025);
+      c.rope([0, 0.92, 0], [0.25, 0.7, 0.08], 0, 0.025);
+    });
+  }));
+}
+
+/** Paper lanterns for dinner for two. One setting has been swept off the table. */
+function supperGrove(c: Clay, spot: Spot): void {
+  // Tie the line to the actual trunks, allowing for their lean and the height of the ground.
+  const palms = DECOR.filter((p) => p.kind === 'palm' && Math.hypot(p.x - spot.x, p.z - spot.z) < 15);
+  const tie = (side: number): P3 | undefined => {
+    const [sin, cos] = [Math.sin(spot.turn), Math.cos(spot.turn)];
+    let best = Infinity;
+    let end: P3 | undefined;
+    for (const p of palms) {
+      const dx = p.x - spot.x + 0.67 * p.scale * Math.cos(p.turn);
+      const dz = p.z - spot.z - 0.67 * p.scale * Math.sin(p.turn);
+      const x = dx * cos - dz * sin, z = dx * sin + dz * cos;
+      const y = p.y - spot.y + 5.04 * p.scale;
+      const score = Math.hypot(x - side * 7, z + 1);
+      if (x * side > 3 && y > 4.45 && score < best) { best = score; end = [x, y, z]; }
+    }
+    return end;
+  };
+  const a = tie(-1), b = tie(1);
+  if (a && b) c.part(1, () => {
+    const point = (t: number): P3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 2.4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
+    c.sheet((u, v) => { const [x, y, z] = point(u); return [x, y + 0.048 * v, z]; }, 10, 1, { color: OAK });
+    for (let i = 1; i < 8; i++) c.at(point(i / 8), 0, () => {
+      const color = i === 6 ? '#6d3930' : i % 2 ? '#ff673b' : '#ffc163';
+      c.lathe([0, 0, 0], [[0.15, -0.78], [0.42, -0.4], [0.13, 0]], 5, { color, pattern: i === 6 ? CANVAS : GLOW, light: (_u, v) => 0.28 + 0.54 * Math.sin(v * Math.PI) });
+      c.part(2, () => {
+        for (const y of [-0.8, -0.07]) c.lathe([0, y, 0], [[0, 0], [0.17, 0.08]], 5, { color: DARK });
+        c.lathe([0, -0.8, 0], [[0.06, -0.22], [0.024, 0]], 4, { color: '#b44129' });
+      });
+    }, i === 4 ? 1.28 : 0.82);
+  });
+  c.part(2, () => c.at([1.2, 0.82, -1.6], 0.4, () => {
+    c.sheet((u, v) => [(u - 0.5) * 1.45, 0.01 * Math.cos(u * 18) - Math.max(0, Math.abs(v - 0.5) - 0.33) * 1.7, (Math.min(0.84, Math.max(0.16, v)) - 0.5) * 1.7], 10, 6, { color: '#af4937', flip: true });
+    for (const [x, y, z] of [[-0.44, 0.02, 0.05], [0.66, -0.8, 0.84]]) c.lathe([x, y, z], [[0, 0], [0.16, 0], [0.24, 0.05], [0.21, 0.06], [0, 0.02]], 10, { color: '#efe0b0', pattern: SMOOTH });
+    c.lathe([0, 0, 0], [[0.1, 0], [0.085, 0.2], [0, 0.2]], 8, { color: '#ffb960', pattern: GLOW });
+    c.blob([0, 0.24, 0], [0.035, 0.085, 0.035], { color: '#fff0bd', pattern: GLOW, fine: 5 });
+  }));
+}
+
 function hut(c: Clay, spot: Spot, slab: Block, top: Roof | undefined): void {
   const village = spot.kind === 'Fishing Village';
   const wall = spot.blocks.find(isWall)!.color;
@@ -379,7 +492,7 @@ function hut(c: Clay, spot: Spot, slab: Block, top: Roof | undefined): void {
   const gaps = spot.gaps;
   for (const g of gaps) facing(c, g, slab, (outside, room) => {
     const door = g.y0 < 0.1;
-    frame(c, g, FRAME, door || tallGap(g) ? { thick: 0.26, deep: 0.5 } : {});
+    frame(c, g, door && spot.kind === 'Radio Tower' ? '#b64732' : FRAME, door || tallGap(g) ? { thick: 0.26, deep: 0.5 } : {});
     // The way out to the balcony has lost its door.
     if (!door && tallGap(g)) return;
     if (door) {
@@ -1373,7 +1486,7 @@ function bits(c: Clay, spot: Spot): void {
       c.box([b.x + 0.85, h + 0.02, b.z], [0.6, 0.05, 0.9], { color: '#5a4632' });
       c.box([b.x + 0.9, h + 0.1, b.z + 0.1], [0.12, 0.05, 0.42], { color: '#9aa0a0', pattern: SMOOTH });
     } else if (h < 0.25) {
-      deck(c, b);
+      deck(c, b, undefined, spot.kind === 'Swamp');
       // Posts and rope beside the walkway.
       c.at([b.x, b.y, b.z], b.turn, () => {
         for (const x of [-1, 1]) for (const z of [-1, 1]) c.beam([x * (b.hx - 0.25), -1.1, z * (b.hz + 0.02)], [x * (b.hx - 0.22), 0.16, z * (b.hz + 0.05)], 0.2, 0.2, { color: OAK, bevel: 0.07 });
@@ -1452,7 +1565,10 @@ export function* makeBuildings(): Generator<void, THREE.Mesh[]> {
     yield* c.along([spot.x, spot.y, spot.z], spot.turn, function* () {
       const church = all.kind === 'Chapel' ? slabOf(all) : undefined;
       const dug = (b: Block) => all.kind === 'Old Hotel' && Math.abs(b.x) < 1.4 && b.z > 0.2 && b.z < 3 && b.y < 2;
-      if (all.kind === 'Cargo Ship') ship(c, all);
+      if (all.kind === 'Palm Grove') {
+        // From the other side of the grove the counter needs only its solid core.
+        for (const b of all.blocks) if (b.plain) c.part(b.hx === 1.7 && b.hz === 0.4 ? 2 : 0, () => plain(c, [b]));
+      } else if (all.kind === 'Cargo Ship') ship(c, all);
       else plain(c, all.blocks.filter((b) => b.plain && !dug(b) && b.color !== '#6f7671' && !(all.kind === 'Temple' && b.z > 7 && b.hy > 1.9) && !(church && (b.color === '#d9cfb8' || b.color === '#b0892f' || b.color === '#dfd0b4')) && !(all.kind === 'Beach Club' && ((b.hx === 0.225 && b.hy === 0.31) || b.color === '#3b3f42'))));
       if (church) { yield* chapel(c, all, church); yield; chapelRooms(c); }
       if (all.kind === 'Temple') { temple(c, all.blocks); templeRooms(c); }
@@ -1486,6 +1602,22 @@ export function* makeBuildings(): Generator<void, THREE.Mesh[]> {
     c.at([r.x, r.y, r.z], r.turn, () => { const on = roof(c, r.w, r.d, r.h, 0, roofLook(r)); if (r.w === 8.6) carried(c, r, on, 3.4, 0); });
   }
   strings(near);
+  // Dress the three sites last so their details never change the random boards of neighbouring huts.
+  for (const spot of SPOTS) {
+    if (!['Swamp', 'Radio Tower', 'Palm Grove'].includes(spot.kind)) continue;
+    const c = near(spot);
+    c.at([spot.x, spot.y, spot.z], spot.turn, () => {
+      if (spot.kind === 'Swamp') c.part(1, () => fishHouse(c));
+      else if (spot.kind === 'Palm Grove') {
+        c.box([-6.2, 0.495, 3.2], [3.34, 1, 0.72], { color: '#794332', turn: [0, 0.5, 0] });
+        supperGrove(c, spot);
+      } else {
+        const slab = slabOf(spot);
+        const door = spot.gaps.find((g) => !g.side && g.y0 < 0.1 && g.z > 0);
+        if (slab && door) c.part(2, () => distress(c, slab.hx - 0.25, door.z, door.x));
+      }
+    });
+  }
   // All in one call: houses.ts picks what is in view.
   const houses = new Houses();
   for (const c of areas.values()) {

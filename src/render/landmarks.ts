@@ -188,9 +188,9 @@ const mast = build(17, (c) => {
   c.beam(top, lean([0, 19.4, 0]), 0.13, 0.13, iron);
   for (const [y, w] of [[17, 1], [17.7, 0.75], [18.4, 0.5]]) c.beam(lean([-w, y, 0]), lean([w, y, 0]), 0.07, 0.07, iron);
   c.blob(lean([0, 19.5, 0]), [0.24, 0.26, 0.24], { color: '#ff3524', pattern: GLOW, lump: 0 });
-  for (const [y, a, s] of [[12.4, 0.6, 1.15], [10.2, 2.9, 0.8], [13.8, 4.6, 0.7]]) c.at(lean([Math.sin(a) * 0.8, y, Math.cos(a) * 0.8]), a, () => {
+  for (const [y, a, s] of [[13.5, 0.91, 2.38], [10.2, 2.9, 0.8], [13.8, 4.6, 0.7]]) c.at(lean([Math.sin(a) * 0.8, y, Math.cos(a) * 0.8]), a, () => {
     c.beam([0, 0, -0.3], [0, 0, 0.3], 0.14, 0.14, iron);
-    c.at([0, 0, 0.3], [Math.PI / 2 - 0.12, 0, 0], () => { c.lathe([0, 0, 0], [[0, 0], [0.45, 0.05], [0.85, 0.22], [1.05, 0.42], [1.1, 0.4], [0.9, 0.14], [0.5, -0.05], [0, -0.1]], 16, { color: '#a7a294', pattern: SMOOTH }); c.beam([0, 0, 0], [0, 0.7, 0], 0.05, 0.05, iron); c.blob([0, 0.72, 0], [0.1, 0.1, 0.1], { ...iron, lump: 0 }); });
+    c.at([0, 0, 0.3], [Math.PI / 2 - 0.12, 0, 0], () => { c.lathe([0, 0, 0], [[0, 0], [0.78, 0.15], [1.05, 0.42], [1.08, 0.38]], s < 1 ? 7 : 9, { color: '#efe4ce', pattern: SMOOTH }); c.beam([0, 0, 0], [0, 0.7, 0], 0.05, 0.05, iron); c.blob([0, 0.72, 0], [0.12, 0.12, 0.12], { color: '#ff4933', pattern: GLOW, lump: 0 }); });
   }, s);
   // Ladder, cables and creepers.
   for (const s of [-1, 1]) c.beam(lean([s * 0.24, 0.2, 1]), lean([s * 0.2, 11, 0.5]), 0.07, 0.07, iron);
